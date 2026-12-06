@@ -1,0 +1,43 @@
+# ============================================================================
+# quality_gate/policy.yaml → the declarative quality gate (required by the statement)
+# The rules live here, not in code: to change a threshold, edit this file only.
+# The gate reads the QA report (contracts/qa_report.example.json) and checks each rule.
+#   on_fail: reject → the pipeline stops and notifies, nothing is deployed
+#   on_fail: warn   → the run continues to human approval, the warning is shown in the IHM
+# A run that passes still waits for a human to click "Approve" before Agent Release deploys.
+# First version: thresholds get adjusted after Aya's first real training run.
+# ============================================================================
+
+version: 1                                   # → bump this number every time a rule changes (traceability)
+
+rules:
+  - id: tests_pass                           # → name of the rule, shown in the IHM and the logs
+    field: tests.failed                      # → where to read the value in the QA report (dotted path)
+    operator: "=="                           # → comparison: value == threshold
+    threshold: 0                             # → no pytest test may fail
+    on_fail: reject
+
+  - id: not_worse_than_production
+    field: accuracy_delta_vs_production      # → candidate accuracy minus production accuracy
+    operator: ">="
+    threshold: 0                             # → the new model must be at least as good as the one in production
+    on_fail: reject
+    skip_if_missing: true                    # → first run: no production model yet, so this rule is skipped
+
+  - id: fairness
+    field: fairness.demographic_parity_difference   # → gap in positive predictions between groups of "sex"
+    operator: "<"
+    threshold: 0.1                           # → the gap must stay under 10 points
+    on_fail: reject
+
+  - id: robustness
+    field: robustness.passed                 # → Agent QA's robustness test result (true or false)
+    operator: "=="
+    threshold: true
+    on_fail: reject
+
+  - id: drift
+    field: drift.drift_share                 # → share of columns whose distribution changed (Evidently)
+    operator: "<"
+    threshold: 0.1                           # → under 10% of drifted columns is considered normal
+    on_fail: warn                            # → drift alone doesn't block: the human approver decides

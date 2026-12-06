@@ -1,0 +1,14 @@
+{
+  "decision": "pass",
+  "failed_rules": [],
+  "warnings": [],
+  "checked_rules": [
+    {"id": "tests_pass", "field": "tests.failed", "value": 0, "ok": true},
+    {"id": "not_worse_than_production", "field": "accuracy_delta_vs_production", "value": 0.005, "ok": true},
+    {"id": "fairness", "field": "fairness.demographic_parity_difference", "value": 0.08, "ok": true},
+    {"id": "robustness", "field": "robustness.passed", "value": true, "ok": true},
+    {"id": "drift", "field": "drift.drift_share", "value": 0.07, "ok": true}
+  ],
+  "policy_file": "quality_gate/policy.yaml",
+  "decided_at": "2026-12-07T10:22:42Z"
+}

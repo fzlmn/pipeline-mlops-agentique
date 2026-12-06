@@ -1,0 +1,34 @@
+# ============================================================================
+# dataset.yaml → everything specific to the dataset lives here, nowhere else.
+# The agents read this file instead of hard-coding column names, so the same
+# pipeline can run on another dataset by changing only this file.
+# ============================================================================
+
+name: adult-income                     # → short name of the prediction task
+description: Predict whether a person earns more than 50K a year (UCI Adult Income)
+
+target_column: income                  # → the column the model learns to predict
+positive_label: ">50K"                 # → raw value that becomes 1 after cleaning (everything else becomes 0)
+sensitive_column: sex                  # → column Fairlearn uses to check the model treats groups fairly
+
+expected_columns:                      # → Great Expectations checks every new file has exactly these columns
+  numeric:                             # → columns that must contain numbers
+    - age
+    - fnlwgt
+    - education_num
+    - capital_gain
+    - capital_loss
+    - hours_per_week
+  categorical:                         # → columns that contain text categories
+    - workclass
+    - education
+    - marital_status
+    - occupation
+    - relationship
+    - race
+    - sex
+    - native_country
+
+model_name: adult-income-classifier    # → name of the model in the MLflow registry
+random_seed: 42                        # → fixed seed so training is reproducible (required by the statement)
+test_size: 0.2                         # → 20% of the rows are kept aside to evaluate the model

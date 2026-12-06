@@ -1,0 +1,157 @@
+{
+  "run_id": "local-try",
+  "trigger": {
+    "bucket": "raw-data",
+    "key": "adult.csv",
+    "triggered_by": "manual"
+  },
+  "decisions": [
+    {
+      "agent": "data",
+      "at": "2026-12-06T15:18:58Z",
+      "decision": "FAKE: removed 24 duplicate rows",
+      "reason": "exact duplicates add no information"
+    },
+    {
+      "agent": "data",
+      "at": "2026-12-06T15:18:58Z",
+      "decision": "FAKE: dropped rows with missing workclass/occupation",
+      "reason": "about 7% of rows, too few to impute safely"
+    },
+    {
+      "agent": "training",
+      "at": "2026-12-06T15:18:58Z",
+      "decision": "FAKE: trained a gradient boosting pipeline",
+      "reason": "best F1 among 3 candidate models"
+    },
+    {
+      "agent": "qa",
+      "at": "2026-12-06T15:18:58Z",
+      "decision": "FAKE: no production model yet",
+      "reason": "first run, comparison skipped"
+    },
+    {
+      "agent": "release",
+      "at": "2026-12-06T15:18:58Z",
+      "decision": "FAKE: deployed localhost:5001/adult-income-classifier:1",
+      "reason": "approved by Fatima Zahra"
+    }
+  ],
+  "status": "succeeded",
+  "processed_uri": "s3://processed-data/adult-income/000000000000/data.parquet",
+  "dataset_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "row_count": 45175,
+  "data_report": {
+    "rows_in": 48842,
+    "rows_out": 45175,
+    "missing_values": {
+      "workclass": 2799,
+      "occupation": 2809,
+      "native_country": 857
+    },
+    "duplicates_removed": 24,
+    "anomalies_removed": 0,
+    "validation": {
+      "success": true,
+      "checks_passed": 18,
+      "checks_failed": 0
+    }
+  },
+  "mlflow_run_id": "fake0000000000000000000000000000",
+  "model_name": "adult-income-classifier",
+  "model_version": "1",
+  "model_uri": "models:/adult-income-classifier/1",
+  "metrics": {
+    "accuracy": 0.853,
+    "f1": 0.671,
+    "roc_auc": 0.905
+  },
+  "qa_report": {
+    "candidate": {
+      "model_name": "adult-income-classifier",
+      "model_version": "1",
+      "mlflow_run_id": "fake0000000000000000000000000000"
+    },
+    "dataset_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "tests": {
+      "passed": 12,
+      "failed": 0,
+      "failed_names": []
+    },
+    "metrics": {
+      "accuracy": 0.853,
+      "f1": 0.671,
+      "roc_auc": 0.905
+    },
+    "production": null,
+    "accuracy_delta_vs_production": null,
+    "drift": {
+      "drift_share": 0.07,
+      "drifted_columns": [
+        "capital_gain"
+      ]
+    },
+    "fairness": {
+      "sensitive_column": "sex",
+      "demographic_parity_difference": 0.08,
+      "equalized_odds_difference": 0.06
+    },
+    "robustness": {
+      "passed": true,
+      "details": "FAKE: accuracy drops by 0.004 with 5% noise"
+    },
+    "created_at": "2026-12-06T15:18:58Z"
+  },
+  "gate_decision": {
+    "decision": "pass",
+    "failed_rules": [],
+    "warnings": [],
+    "checked_rules": [
+      {
+        "id": "tests_pass",
+        "field": "tests.failed",
+        "value": 0,
+        "ok": true
+      },
+      {
+        "id": "not_worse_than_production",
+        "field": "accuracy_delta_vs_production",
+        "value": 0.005,
+        "ok": true
+      },
+      {
+        "id": "fairness",
+        "field": "fairness.demographic_parity_difference",
+        "value": 0.08,
+        "ok": true
+      },
+      {
+        "id": "robustness",
+        "field": "robustness.passed",
+        "value": true,
+        "ok": true
+      },
+      {
+        "id": "drift",
+        "field": "drift.drift_share",
+        "value": 0.07,
+        "ok": true
+      }
+    ],
+    "policy_file": "quality_gate/policy.yaml",
+    "decided_at": "2026-12-07T10:22:42Z"
+  },
+  "approval": {
+    "approved": true,
+    "by": "Fatima Zahra",
+    "at": "2026-12-06T15:18:58Z",
+    "comment": "local test"
+  },
+  "release": {
+    "image": "localhost:5001/adult-income-classifier:1",
+    "deployment": "adult-income-api",
+    "status": "deployed",
+    "rolled_back": false,
+    "report_uri": "s3://mlflow-artifacts/release-reports/adult-income-classifier-v1.md"
+  }
+}
