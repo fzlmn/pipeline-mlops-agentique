@@ -1,0 +1,124 @@
+# ============================================================================
+# docker-compose.yml → starts the storage and tracking platform on your PC
+#   minio       → object storage (S3 API on :9000, web console on :9001)
+#   minio-init  → runs once: creates buckets, agent accounts and their rights
+#   mlflow      → experiment tracking + model registry on :5000, models stored in MinIO, login required
+#   mlflow-init → runs once: creates the experiment, the model and one MLflow account per agent
+#
+# Start:   docker compose up -d --build
+# Status:  docker compose ps
+# Logs:    docker compose logs minio-init      and      docker compose logs mlflow-init
+# Stop:    docker compose down          (keeps the data)
+# Reset:   docker compose down -v       (DELETES all data: buckets, models, runs)
+#
+# Note on the image: MinIO stopped publishing its images in 2026, so we use Silo
+# (pgsty/silo), a maintained fork that is a drop-in replacement: same S3 API,
+# same MINIO_* settings, same mc client, full admin console.
+# ============================================================================
+
+name: pipeline-mlops-agentique                # → prefix for container, network and volume names
+
+services:
+
+  minio:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z     # → MinIO-compatible server, pinned version
+    command: server /data --console-address ":9001"    # → store data in /data, serve the console on port 9001
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}               # → admin login, read from .env
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}       # → admin password, read from .env
+      MINIO_UPDATE: "off"                               # → never try to self-update inside the container
+    ports:
+      - "127.0.0.1:9000:9000"                           # → S3 API: what boto3 and MLflow talk to (this PC only)
+      - "127.0.0.1:9001:9001"                           # → web console: open http://localhost:9001 (this PC only)
+      # → "127.0.0.1:" = reachable from this PC only, not from other devices on the Wi-Fi
+    volumes:
+      - minio-data:/data                                # → buckets survive restarts (named Docker volume)
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck", "ready"]     # → "is the server ready to accept requests?"
+      interval: 5s                                      # → check every 5 seconds
+      timeout: 5s
+      retries: 20                                       # → give up after 20 failed checks
+
+  minio-init:
+    image: pgsty/mc:RELEASE.2026-11-12T00-00-00Z       # → the mc command-line client (same release)
+    depends_on:
+      minio:
+        condition: service_healthy                      # → wait until MinIO's healthcheck passes
+    entrypoint: ["/bin/sh", "/init/init.sh"]            # → run our setup script instead of plain mc
+    environment:                                        # → the script needs the admin + every account's keys
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      AGENT_DATA_ACCESS_KEY: ${AGENT_DATA_ACCESS_KEY}
+      AGENT_DATA_SECRET_KEY: ${AGENT_DATA_SECRET_KEY}
+      AGENT_TRAINING_ACCESS_KEY: ${AGENT_TRAINING_ACCESS_KEY}
+      AGENT_TRAINING_SECRET_KEY: ${AGENT_TRAINING_SECRET_KEY}
+      AGENT_QA_ACCESS_KEY: ${AGENT_QA_ACCESS_KEY}
+      AGENT_QA_SECRET_KEY: ${AGENT_QA_SECRET_KEY}
+      AGENT_RELEASE_ACCESS_KEY: ${AGENT_RELEASE_ACCESS_KEY}
+      AGENT_RELEASE_SECRET_KEY: ${AGENT_RELEASE_SECRET_KEY}
+      UPLOADER_ACCESS_KEY: ${UPLOADER_ACCESS_KEY}
+      UPLOADER_SECRET_KEY: ${UPLOADER_SECRET_KEY}
+      MLFLOW_S3_ACCESS_KEY: ${MLFLOW_S3_ACCESS_KEY}
+      MLFLOW_S3_SECRET_KEY: ${MLFLOW_S3_SECRET_KEY}
+    volumes:
+      - ./infra/minio:/init:ro                          # → gives the container our script + policies (read-only)
+    restart: "no"                                       # → runs once and exits, that's normal
+
+  mlflow:
+    build: ./infra/mlflow                               # → small image built from infra/mlflow/Dockerfile
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully      # → start only after buckets and accounts exist
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000         # → "s3://" means our MinIO, not Amazon (inside Docker, MinIO is called "minio")
+      AWS_ACCESS_KEY_ID: ${MLFLOW_S3_ACCESS_KEY}        # → MLflow's own MinIO account (mlflow-artifacts only)
+      AWS_SECRET_ACCESS_KEY: ${MLFLOW_S3_SECRET_KEY}
+      MLFLOW_AUTH_ADMIN_USERNAME: ${MLFLOW_ADMIN_USER}         # → admin login, created on the very first start only
+      MLFLOW_AUTH_ADMIN_PASSWORD: ${MLFLOW_ADMIN_PASSWORD}
+      MLFLOW_FLASK_SERVER_SECRET_KEY: ${MLFLOW_SECRET_KEY}     # → protects MLflow's pages against forged requests
+    command: >
+      mlflow server
+      --app-name basic-auth
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination s3://mlflow-artifacts
+      --serve-artifacts
+      --allowed-hosts "localhost,localhost:*,127.0.0.1,127.0.0.1:*,mlflow,mlflow:*,host.docker.internal,host.docker.internal:*"
+    # → line by line: turn on the login system (settings in infra/mlflow/basic_auth.ini),
+    #   listen on all interfaces, port 5000, keep runs/metrics/registry in a SQLite file,
+    #   store model files in the mlflow-artifacts bucket, let clients upload/download models THROUGH
+    #   the server (so the agents never need MLflow's MinIO password), and accept requests sent to
+    #   these host names (MLflow blocks unknown host names for security)
+    ports:
+      - "127.0.0.1:5000:5000"                           # → open http://localhost:5000 (this PC only)
+    volumes:
+      - mlflow-db:/mlflow                               # → the SQLite databases (runs + accounts) survive restarts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=4)"]
+      # → "does MLflow answer on /health?" (this page needs no login)
+      interval: 5s
+      timeout: 5s
+      retries: 30                                       # → MLflow can take a while to start the first time
+
+  mlflow-init:
+    build: ./infra/mlflow                               # → same image as mlflow: it contains the MLflow client
+    depends_on:
+      mlflow:
+        condition: service_healthy                      # → wait until MLflow answers
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000           # → inside Docker, MLflow is called "mlflow"
+      MLFLOW_TRACKING_USERNAME: ${MLFLOW_ADMIN_USER}    # → the script logs in as the admin
+      MLFLOW_TRACKING_PASSWORD: ${MLFLOW_ADMIN_PASSWORD}
+      MLFLOW_TRAINING_PASSWORD: ${MLFLOW_TRAINING_PASSWORD}   # → the agents' passwords, from .env
+      MLFLOW_QA_PASSWORD: ${MLFLOW_QA_PASSWORD}
+      MLFLOW_RELEASE_PASSWORD: ${MLFLOW_RELEASE_PASSWORD}
+    command: ["python", "/init/init_accounts.py"]       # → run our setup script once
+    volumes:
+      - ./infra/mlflow/init_accounts.py:/init/init_accounts.py:ro   # → the script (read-only)
+      - ./dataset.yaml:/init/dataset.yaml:ro                         # → experiment and model names (read-only)
+    restart: "no"                                       # → runs once and exits, that's normal
+
+volumes:
+  minio-data:                                           # → where MinIO keeps all buckets
+  mlflow-db:                                            # → where MLflow keeps runs, metrics and the registry
