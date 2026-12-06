@@ -1,0 +1,22 @@
+# requirements.txt → Python libraries of the project, with fixed versions
+# Fixed versions = everyone gets the same behaviour (reproducibility is required).
+# Install with:  pip install -r requirements.txt   (Python 3.11 or 3.12)
+
+# --- shared base ---
+pandas==2.3.3            # → tables of data
+numpy==2.5.5             # → numbers and arrays (used by pandas and scikit-learn)
+pyarrow==26.0.1          # → reads and writes Parquet files
+scikit-learn==1.9.1      # → the machine learning models and pipelines
+mlflow==3.18.0           # → experiment tracking + model registry client (same version as the server)
+boto3==1.44.19           # → talks to MinIO through the S3 API
+pyyaml==6.0.4            # → reads dataset.yaml and policy.yaml
+python-dotenv==1.2.4     # → loads the passwords from .env
+requests==2.34.2         # → simple HTTP calls (health checks)
+
+# --- Aya's agents (versions checked to work with the base above) ---
+great_expectations==1.25.0   # → data validation (Agent Data)
+evidently==0.7.23            # → data drift detection (Agent QA)
+fairlearn==0.15.0            # → fairness metrics (Agent QA)
+pytest==9.2.0                # → automated tests (Agent QA)
+
+# --- Fatima Zahra's part (added later: langgraph, streamlit, ...) ---
