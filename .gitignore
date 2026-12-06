@@ -1,0 +1,27 @@
+# .gitignore → files Git must never commit
+# (in this file a comment must be on its own line, never after a pattern)
+
+# → real passwords stay on your PC only
+.env
+
+# → Python virtual environment (thousands of files, recreated with pip)
+.venv/
+venv/
+
+# → Python's compiled cache and test cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# → datasets live in MinIO, not in Git (but keep the empty data/ folder)
+data/*
+!data/.gitkeep
+
+# → local MLflow runs, if someone runs MLflow without the server
+mlruns/
+
+# → editor and system files
+*.log
+.idea/
+.vscode/
+.DS_Store

@@ -1,0 +1,8 @@
+# .gitattributes → how Git stores line endings
+# Windows Git turns LF into CRLF by default; a shell script with CRLF fails inside
+# a Linux container ("\r: not found"). These lines keep LF for files that run in Linux.
+
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
