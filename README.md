@@ -1,139 +1,305 @@
+<div align="center">
+
 # Agentic MLOps Pipeline
 
-An MLOps pipeline run by four specialized AI agents. When a new dataset arrives in object storage, the agents check and version the data, train a scikit-learn model, test it, and deploy it on Kubernetes once it passes a declarative quality gate and a human approves it. The project also compares this agentic pipeline with a classic, non-agentic one.
+**A machine learning pipeline run by four specialized AI agents, from raw data to a model served on Kubernetes, with least-privilege access, declarative quality gates and human approval before production.**
 
-*Projet 4 "Concevoir le pipeline", Cloud & IA course (Pr. Mohammed Ameksa).*
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-1.9-F7931E?logo=scikitlearn&logoColor=white)
+![pandas](https://img.shields.io/badge/pandas-2.3-150458?logo=pandas&logoColor=white)
+![MLflow](https://img.shields.io/badge/MLflow-3.18-0194E2?logo=mlflow&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-orchestration-1C3C3C?logo=langchain&logoColor=white)
+![MinIO](https://img.shields.io/badge/MinIO%20S3-object%20storage-C72E49?logo=minio&logoColor=white)
+<br/>
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-deployment-326CE5?logo=kubernetes&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI%2FCD-2088FF?logo=githubactions&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-interface-FF4B4B?logo=streamlit&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-tests-0A9EDC?logo=pytest&logoColor=white)
+![Status](https://img.shields.io/badge/status-in%20development-orange)
+
+[Overview](#overview) · [How it works](#how-it-works) · [Architecture](#architecture) · [Security](#security-model-least-privilege-per-agent) · [Quality gate](#declarative-quality-gate) · [Tech stack](#tech-stack) · [Getting started](#getting-started) · [Roadmap](#roadmap)
+
+</div>
+
+---
+
+## Overview
+
+Machine learning models lose accuracy as the data they see changes, so they must be retrained, tested and redeployed regularly. Done by hand, these steps are slow and error-prone. Fully automated, they can push a biased or weaker model to production without anyone noticing.
+
+This project automates the whole lifecycle with a **multi-agent architecture**. Each step is owned by a specialized agent that has **its own role, its own tools and only the access rights it needs**. Promotion to production follows **explicit, declarative criteria** (the quality gate), and **a human approves** every release. Every decision an agent takes is logged with its reason, so each model in production can be traced back to the exact data, code and checks that produced it.
+
+The project also answers a research question: **what does an agentic pipeline bring compared with a classic, script-based one?** Both versions run on the same data and are compared on time, traceability, error handling and human effort.
+
+> **Status:** under active development (December 2026). The platform, the security model and the agent contracts are done; the agents, the orchestrator, the interface and the Kubernetes release are being built. See the [roadmap](#roadmap).
+
+## Key features
+
+- **Event-driven:** uploading a new dataset to object storage triggers a run through CI/CD.
+- **Four specialized agents:** Data, Training, QA and Release, orchestrated as a graph with a shared state.
+- **Least privilege by design:** each agent has its own storage and tracking accounts, and a test suite proves every right.
+- **Declarative quality gate:** promotion rules live in a YAML policy, not in code.
+- **Human in the loop:** nothing reaches production without an explicit approval in the web interface.
+- **Responsible AI checks:** fairness (Fairlearn), robustness and data drift (Evidently) are part of every run.
+- **Full traceability:** datasets are versioned by hash, and each model records its dataset, Git commit, metrics and author.
+- **Safe releases:** progressive deployment on Kubernetes with automatic rollback.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A["New dataset<br/>uploaded to MinIO"] --> B["Agent Data<br/>quality checks, cleaning,<br/>versioning with a hash"]
-    B --> C["Agent Training<br/>scikit-learn pipeline,<br/>tracked in MLflow"]
+    A["New dataset<br/>uploaded to MinIO"] --> B["Agent Data<br/>validation, cleaning,<br/>versioning by hash"]
+    B --> C["Agent Training<br/>reproducible scikit-learn<br/>pipeline, tracked in MLflow"]
     C --> D["Agent QA<br/>non-regression, robustness,<br/>fairness, drift"]
     D --> E{"Quality gate"}
     E -- "rule failed" --> X["Run stopped,<br/>team notified"]
     E -- "passed" --> F{"Human approval"}
     F -- "rejected" --> X
-    F -- "approved" --> G["Agent Release<br/>image, progressive deployment<br/>on Kubernetes, rollback"]
+    F -- "approved" --> G["Agent Release<br/>image, progressive deployment,<br/>rollback if unhealthy"]
 ```
 
-Uploading a dataset to the `raw-data` bucket triggers the pipeline through CI/CD (GitHub Actions). The agents share one state, and each agent adds its decisions to a log: what it did and why. The web interface shows each run, the agents' decisions and the approval button. If an agent fails, the pipeline stops and notifies the team.
+1. **Trigger.** A new file in the `raw-data` bucket sends an event that starts the pipeline through GitHub Actions.
+2. **Agent Data** validates the file against the expected schema (Great Expectations), handles missing values, duplicates and anomalies, then stores the clean dataset in Parquet under its SHA-256 hash.
+3. **Agent Training** trains a scikit-learn pipeline with a fixed seed and pinned dependencies, logs parameters and metrics in MLflow, and registers a new model version.
+4. **Agent QA** compares the candidate with the model in production, runs the test suite, measures fairness across a sensitive attribute, tests robustness and detects data drift.
+5. **Quality gate.** The QA report is checked against the rules in `quality_gate/policy.yaml`. A failed rule stops the run.
+6. **Human approval.** The run pauses until someone approves or rejects it in the web interface, with every agent's decisions on screen.
+7. **Agent Release** builds the model image, pushes it to the registry, rolls it out progressively on Kubernetes, rolls back if the new version is unhealthy, and writes a release report.
+
+Any agent failure stops the pipeline and notifies the team.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    USER(["Data producer"]) -- "upload" --> RAW
+
+    subgraph STORAGE["Object storage (MinIO-compatible)"]
+        RAW[("raw-data")]
+        PROC[("processed-data")]
+        ART[("mlflow-artifacts")]
+    end
+
+    RAW -- "bucket event" --> CI["GitHub Actions<br/>self-hosted runner"]
+    CI --> ORCH["LangGraph orchestrator<br/>shared state + decision log"]
+
+    subgraph AGENTS["Agents (each with its own credentials)"]
+        DATA["Agent Data"]
+        TRAIN["Agent Training"]
+        QA["Agent QA"]
+        REL["Agent Release"]
+    end
+
+    ORCH --> DATA & TRAIN & QA & REL
+    ORCH --> GATE["Quality gate<br/>policy.yaml"]
+    ORCH <--> UI["Streamlit interface<br/>runs, decisions, approval"]
+
+    DATA -- "read" --> RAW
+    DATA -- "write" --> PROC
+    TRAIN -- "read" --> PROC
+    TRAIN -- "log and register" --> MLF["MLflow<br/>tracking + model registry"]
+    QA -- "load models" --> MLF
+    MLF -- "stores models in" --> ART
+    REL -- "download model" --> MLF
+    REL -- "push image" --> REG["Container registry"]
+    REL -- "rolling update" --> K8S["Kubernetes<br/>model API"]
+    REG --> K8S
+```
+
+| Component | Role |
+| --- | --- |
+| Object storage | Three buckets with versioning: raw uploads, clean versioned datasets, model files |
+| Orchestrator | Runs the agents in order, holds the shared state, stops on failure, waits for approval |
+| MLflow | Experiment tracking and model registry, behind a login, storing its files in object storage |
+| Quality gate | Evaluates the QA report against the declarative policy and returns `pass` or `reject` |
+| Web interface | Lists the runs, shows each agent's decisions, and holds the approval button |
+| Kubernetes | Serves the approved model behind an API, updated with rolling deployments |
 
 ## The agents
 
-| Agent | Responsibility | Main tools |
+The agents communicate through one shared state. Each agent reads what it needs, returns only its own keys, and adds its decisions to the run log. The full contracts, with examples, are in [`contracts/`](contracts/README.md).
+
+| Agent | Receives | Produces | Main tools |
+| --- | --- | --- | --- |
+| **Data** | The raw file that triggered the run | Clean Parquet dataset, its SHA-256 hash, a data quality report | pandas, Great Expectations |
+| **Training** | The processed dataset | An MLflow run, metrics, a new registered model version | scikit-learn, MLflow |
+| **QA** | The candidate model and the production model | A QA report: tests, metrics, fairness, robustness, drift | pytest, Fairlearn, Evidently |
+| **Release** | The approved model version | The deployed image, rollout status, a release report | Docker, Kubernetes |
+
+Every agent returns a list of decisions such as *"Removed 24 duplicate rows"* or *"Accuracy 0.86 ≥ production 0.85"*. Together they form an audit trail that the interface displays and the approver reads before deciding.
+
+## Security model: least privilege per agent
+
+Each agent can only reach its own tools. The platform enforces this with real credentials and permissions, not by convention.
+
+| Agent | Object storage (MinIO) | Experiment tracking (MLflow) | Kubernetes |
+| --- | --- | --- | --- |
+| Data | Read `raw-data`, write `processed-data` | No access | No access |
+| Training | Read `processed-data` | Log runs, register model versions | No access |
+| QA | Read `processed-data` | Read only | No access |
+| Release | Read model files, write release reports | Download models, promote a version to `production` | Deploys, **only after human approval** |
+
+- **No deletion of history:** no agent can delete a training run in MLflow.
+- **Authenticated tracking:** MLflow rejects every request without a valid login, and each agent has its own account.
+- **Local-only services:** the storage and tracking services only accept connections from the host machine.
+- **No secrets in Git:** credentials live in a local `.env` file, excluded from version control.
+
+A test script, [`scripts/check_setup.py`](scripts/check_setup.py), tries every account against every resource and fails if any right is wider or narrower than intended:
+
+<p align="center">
+  <img src="docs/check-setup.png" alt="check_setup.py output: every account is allowed or denied exactly as expected" width="70%">
+</p>
+
+## Declarative quality gate
+
+Promotion rules are data, not code. Changing a threshold means editing one YAML file, and every change is versioned in Git.
+
+```yaml
+rules:
+  - id: not_worse_than_production
+    field: accuracy_delta_vs_production   # candidate accuracy minus production accuracy
+    operator: ">="
+    threshold: 0
+    on_fail: reject
+
+  - id: fairness
+    field: fairness.demographic_parity_difference
+    operator: "<"
+    threshold: 0.1
+    on_fail: reject
+```
+
+| Rule | Condition | On failure |
 | --- | --- | --- |
-| Data | Detects missing values, duplicates and anomalies, cleans the data, stores a versioned copy identified by its hash | pandas, Great Expectations |
-| Training | Trains a reproducible scikit-learn pipeline (fixed seed, pinned dependencies) and logs parameters, metrics and the model | scikit-learn, MLflow |
-| QA | Compares the candidate with the model in production, tests robustness and fairness, measures data drift | pytest, Fairlearn, Evidently |
-| Release | Builds and pushes the model image, deploys it progressively on Kubernetes, rolls back if unhealthy, writes a report | Docker, Kubernetes |
+| Tests | No test of the QA suite fails | Reject |
+| Non-regression | Accuracy at least equal to the production model's | Reject |
+| Fairness | Demographic parity difference across `sex` below 0.1 | Reject |
+| Robustness | The robustness test passes | Reject |
+| Drift | Fewer than 10% of the features drifted | Warn the approver |
 
-## Security: each agent only reaches its own tools
+A run that passes every rule still needs a human approval before release.
 
-The platform enforces this rule; it does not rely on convention. Each agent has its own MinIO account and its own MLflow account, limited to what its job needs:
+## Traceability and reproducibility
 
-| Agent | Object storage (MinIO) | Experiment tracking (MLflow) |
-| --- | --- | --- |
-| Data | Read `raw-data`, write `processed-data` | No account |
-| Training | Read `processed-data` | Log runs, register model versions |
-| QA | Read `processed-data` | Read only |
-| Release | Read model files, write deployment reports | Download models, promote a version to `production` |
+- **Dataset versioning:** every clean dataset is stored under its SHA-256 hash, and bucket versioning keeps every uploaded file.
+- **Model lineage:** each registered model records the dataset hash, the Git commit of the training code, its metrics and its author, in MLflow tags and in a `metadata.json` file stored in object storage.
+- **Reproducible training:** fixed random seed, pinned library versions, and all dataset-specific settings in one file, [`dataset.yaml`](dataset.yaml).
+- **Decision log:** every run keeps the ordered list of decisions taken by each agent, the gate result and the approval (who, when, comment).
 
-Only Agent Release can change the Kubernetes cluster, and only after human approval. No agent can delete a training run, so the history stays complete. Secrets live in a local `.env` file that is never committed, MLflow refuses any request without a valid login, and the services only accept connections from the local machine.
+## Agentic vs classic pipeline
 
-`scripts/check_setup.py` tests every one of these rights:
+The same steps also run as a classic, non-agentic script on the same data. The two versions are compared on:
 
-![Result of check_setup.py: every account is allowed or denied as expected](docs/check-setup.png)
+- **Time:** end-to-end duration of a run.
+- **Traceability:** how much of each decision can be explained after the fact.
+- **Error handling:** how each version reacts to bad data, a weaker model or a failed deployment.
+- **Human effort:** the manual work each version needs.
 
-## Quality gate
-
-The promotion rules are declared in [`quality_gate/policy.yaml`](quality_gate/policy.yaml), not in code, so a threshold can change without touching the pipeline.
-
-| Rule | Condition | If it fails |
-| --- | --- | --- |
-| Tests | No pytest test fails | Run rejected |
-| Non-regression | Accuracy at least equal to the production model's (skipped on the first run) | Run rejected |
-| Fairness | Demographic parity difference across `sex` below 0.1 | Run rejected |
-| Robustness | The robustness test passes | Run rejected |
-| Drift | Fewer than 10% of the columns drifted | Warning shown to the approver |
-
-A run that passes every rule still waits for a human to approve it.
-
-## Traceability
-
-Every processed dataset is stored in MinIO under its SHA-256 hash. Every model in the registry records the hash of its dataset, the Git commit of the code that trained it, its metrics and its author, in a `metadata.json` file stored in MinIO.
+The results will be published here and in the project report.
 
 ## Use case
 
-The pipeline runs on the [UCI Adult Income](https://www.openml.org/d/1590) dataset (48,842 rows): predict whether a person earns more than 50K a year, with `sex` as the sensitive attribute for the fairness checks. Everything specific to the dataset lives in [`dataset.yaml`](dataset.yaml), so the same pipeline can serve another tabular classification task by editing only that file.
+The pipeline is demonstrated on the [UCI Adult Income](https://www.openml.org/d/1590) dataset (48,842 rows, 14 features): predict whether a person earns more than $50K a year, with `sex` as the sensitive attribute for the fairness checks. Nothing in the agents is tied to this dataset: everything specific to it lives in [`dataset.yaml`](dataset.yaml), so another tabular classification task only needs a new configuration.
 
 ## Tech stack
 
-| Component | Technology |
+| Layer | Technologies |
 | --- | --- |
+| Language | Python 3.12 |
+| Machine learning | scikit-learn, pandas, NumPy, PyArrow |
 | Orchestration | LangGraph |
-| Object storage, dataset versions, model files | Silo (`pgsty/silo`), a maintained fork of MinIO |
-| Experiment tracking and model registry | MLflow 3.18 |
-| Machine learning | scikit-learn |
-| Data quality, drift, fairness, tests | Great Expectations, Evidently, Fairlearn, pytest |
-| Deployment | Docker, Kubernetes |
-| CI/CD | GitHub Actions |
+| Experiment tracking and model registry | MLflow 3.18 (with authentication) |
+| Object storage | MinIO-compatible S3 storage ([Silo](https://github.com/pgsty/silo), a maintained MinIO fork), boto3 |
+| Data quality | Great Expectations |
+| Model evaluation | pytest, Fairlearn, Evidently |
+| Containers and deployment | Docker, Docker Compose, Kubernetes, container registry |
+| CI/CD | GitHub Actions (self-hosted runner) |
+| Interface | Streamlit |
 
-MinIO stopped publishing its Docker images in 2026. Silo replaces it with the same S3 API and the same settings.
-
-## Project status
-
-| Part | Status |
-| --- | --- |
-| Platform: object storage, experiment tracking, per-agent accounts, rights checks | Done |
-| Contracts between agents, quality gate rules | Done |
-| Agents Data, Training and QA | In progress |
-| Orchestrator, quality gate engine, web interface | Planned |
-| Agent Release on Kubernetes, CI/CD trigger | Planned |
-| Agentic vs non-agentic comparison | Planned |
-
-## Repository structure
+## Project structure
 
 ```text
-├── agents/              the four agents and their shared helpers
-├── contracts/           hand-off formats between agents, with examples
-├── quality_gate/        declarative promotion rules
-├── infra/               MinIO and MLflow setup: buckets, accounts, rights
-├── orchestrator/        LangGraph pipeline (coming)
-├── ui/                  web interface: runs, decisions, approval (coming)
-├── k8s/                 Kubernetes manifests (coming)
-├── .github/workflows/   CI/CD trigger (coming)
-├── scripts/             setup check, dataset download and upload, demos
-├── docs/                screenshots and report material
-├── dataset.yaml         everything specific to the dataset
-└── docker-compose.yml   starts MinIO and MLflow locally
+pipeline-mlops-agentique/
+├── agents/                 # the four agents and their shared helpers
+├── contracts/              # hand-off formats between agents, with full examples
+├── quality_gate/           # declarative promotion policy
+├── orchestrator/           # LangGraph pipeline
+├── ui/                     # Streamlit interface: runs, decisions, approval
+├── k8s/                    # Kubernetes manifests for the model API
+├── infra/
+│   ├── minio/              # buckets, versioning, per-agent accounts and policies
+│   └── mlflow/             # MLflow image, authentication, per-agent accounts
+├── .github/workflows/      # CI/CD trigger
+├── scripts/                # setup checks, dataset download and upload, demos
+├── docs/                   # screenshots and report material
+├── dataset.yaml            # everything specific to the dataset
+├── docker-compose.yml      # local platform: object storage + MLflow
+└── requirements.txt        # pinned Python dependencies
 ```
 
 ## Getting started
 
-Requirements: Docker Desktop, Python 3.11 or 3.12 and Git. The commands below are for Windows PowerShell, from the repository folder.
+**Requirements:** Docker Desktop, Python 3.11 or 3.12, Git. The commands below are for Windows PowerShell.
 
 ```powershell
-Copy-Item .env.example .env          # then replace every "change-me" (at least 12 characters)
-docker compose up -d --build         # starts MinIO and MLflow, creates the buckets and accounts
+# 1. Clone the repository
+git clone https://github.com/fzlmn/pipeline-mlops-agentique.git
+cd pipeline-mlops-agentique
+
+# 2. Create your secrets file, then replace every "change-me" (at least 12 characters each)
+Copy-Item .env.example .env
+
+# 3. Start the platform: object storage, MLflow, buckets and per-agent accounts
+docker compose up -d --build
+
+# 4. Install the Python dependencies
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python scripts/check_setup.py        # must end with "All checks passed."
-python scripts/download_adult.py     # downloads the dataset into data/
+
+# 5. Verify the platform and every agent's rights
+python scripts/check_setup.py          # ends with "All checks passed."
+
+# 6. Load the dataset and see the agents hand off work
+python scripts/download_adult.py
 python scripts/upload_dataset.py data/adult.csv
-python scripts/try_contracts.py      # runs the agents in order and prints the shared state
+python scripts/try_contracts.py
 ```
 
-| Service | Address |
-| --- | --- |
-| MinIO console | http://localhost:9001 |
-| MLflow | http://localhost:5000 |
+| Service | URL | Login |
+| --- | --- | --- |
+| Object storage console | http://localhost:9001 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` |
+| MLflow | http://localhost:5000 | `MLFLOW_ADMIN_USER` / `MLFLOW_ADMIN_PASSWORD` |
 
-The logins are in your `.env`. What each agent receives, returns and may access is described in [`contracts/README.md`](contracts/README.md).
+## Screenshots
+
+<p align="center">
+  <img src="docs/minio-buckets.png" alt="Object storage console with the three buckets" width="49%">
+  <img src="docs/mlflow-home.png" alt="MLflow with the adult-income experiment" width="49%">
+</p>
+
+## Roadmap
+
+- [x] Local platform: object storage with versioned buckets, MLflow with authentication
+- [x] Least-privilege accounts for every agent, with an automated rights test
+- [x] Agent contracts and shared state format
+- [x] Declarative quality gate policy
+- [ ] Agent Data: validation, cleaning, versioning by hash
+- [ ] Agent Training: reproducible training, MLflow logging, model registry
+- [ ] Agent QA: non-regression, robustness, fairness, drift
+- [ ] Quality gate engine
+- [ ] LangGraph orchestrator with failure handling and notifications
+- [ ] Streamlit interface with human approval
+- [ ] Agent Release: image build, progressive deployment on Kubernetes, rollback
+- [ ] CI/CD trigger from the object storage event
+- [ ] Agentic vs classic pipeline comparison
 
 ## Team
 
-- **Aya Anam:** Agents Data, Training and QA, and the agentic vs non-agentic comparison.
-- **Fatima Zahra Ait Lamine:** infrastructure, orchestration, quality gate, web interface, Agent Release and CI/CD.
+Built as Projet 4 "Concevoir le pipeline" of the Cloud & IA course (Pr. Mohammed Ameksa).
+
+| Member | Contribution |
+| --- | --- |
+| **Fatima Zahra Ait Lamine** ([@fzlmn](https://github.com/fzlmn)) | Platform and security model, orchestration, quality gate, web interface, Agent Release, CI/CD |
+| **Aya Anam** | Agents Data, Training and QA, agentic vs classic comparison |
