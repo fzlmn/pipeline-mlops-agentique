@@ -32,7 +32,7 @@ This project automates the whole lifecycle with a **multi-agent architecture**. 
 
 The project also answers a research question: **what does an agentic pipeline bring compared with a classic, script-based one?** Both versions run on the same data and are compared on time, traceability, error handling and human effort.
 
-> **Status:** under active development (December 2026). The platform, the security model and the agent contracts are done; the agents, the orchestrator, the interface and the Kubernetes release are being built. See the [roadmap](#roadmap).
+> **Status:** under active development (December 2026). The platform, the security model, the agent contracts, the quality gate and the LangGraph orchestrator are done; the agents, the interface, the CI/CD trigger and the Kubernetes release are being built. See the [roadmap](#roadmap).
 
 ## Key features
 
@@ -261,10 +261,17 @@ pip install -r requirements.txt
 # 5. Verify the platform and every agent's rights
 python scripts/check_setup.py          # ends with "All checks passed."
 
-# 6. Load the dataset and see the agents hand off work
+# 6. Load the dataset
 python scripts/download_adult.py
 python scripts/upload_dataset.py data/adult.csv
-python scripts/try_contracts.py
+
+# 7. Run the automated tests (quality gate and pipeline)
+python -m pytest
+
+# 8. Run the pipeline: it stops at the human approval step, then deploys once approved
+python -m orchestrator start --key adult.csv
+python -m orchestrator list
+python -m orchestrator approve <run_id> --by "Your Name"
 ```
 
 | Service | URL | Login |
@@ -288,8 +295,8 @@ python scripts/try_contracts.py
 - [ ] Agent Data: validation, cleaning, versioning by hash
 - [ ] Agent Training: reproducible training, MLflow logging, model registry
 - [ ] Agent QA: non-regression, robustness, fairness, drift
-- [ ] Quality gate engine
-- [ ] LangGraph orchestrator with failure handling and notifications
+- [x] Quality gate engine, with automated tests
+- [x] LangGraph orchestrator with failure handling, notifications and a pause for human approval
 - [ ] Streamlit interface with human approval
 - [ ] Agent Release: image build, progressive deployment on Kubernetes, rollback
 - [ ] CI/CD trigger from the object storage event
