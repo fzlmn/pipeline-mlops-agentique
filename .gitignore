@@ -20,6 +20,9 @@ data/*
 # → local MLflow runs, if someone runs MLflow without the server
 mlruns/
 
+# → the orchestrator's local history of runs (SQLite database and its temporary files)
+orchestrator/runs.db*
+
 # → editor and system files
 *.log
 .idea/

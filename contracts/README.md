@@ -13,7 +13,7 @@ These files are the agreement between Aya's agents and Fatima Zahra's orchestrat
 ## The four rules every agent follows
 
 1. **One function:** each agent file exposes `run(state: dict) -> dict`.
-2. **Return only your own keys.** The orchestrator merges them into the shared state. Never modify or return another agent's keys.
+2. **Return only your own keys.** The orchestrator merges them into the shared state. Never modify or return another agent's keys: the orchestrator checks it, and an agent that returns a key it doesn't own stops the run.
 3. **Explain your choices.** Return a list under `"decisions"`, built with `decision(agent, what, why)` from `agents/common.py`. The orchestrator appends them to one log, which the IHM shows. This is the statement's "traceability of each decision".
 4. **Fail loudly.** If the agent cannot do its job, `raise AgentError("clear message")`. The pipeline stops and notifies. A model that fails a quality check is *not* an error: Agent QA reports it and the quality gate decides.
 5. **Use your own accounts.** For MinIO, use `s3_client("<agent>")`. For MLflow, call `use_mlflow_account("<agent>")` at the start of `run()`, before any `mlflow.*` call. Both come from `agents/common.py`. Each account can only do its agent's job, so a call that worked with the admin login can fail with your agent's account: that is the security rule working, not a bug.
@@ -30,6 +30,8 @@ These files are the agreement between Aya's agents and Fatima Zahra's orchestrat
 | Key | Written by | Content |
 | --- | --- | --- |
 | `run_id`, `trigger` | Orchestrator | Run id; the raw file that started the run: `{"bucket": "raw-data", "key": "..."}` |
+| `started_at`, `finished_at` | Orchestrator | When the run started and ended (UTC) |
+| `error` | Orchestrator | Only when a run failed: `agent`, `message`, `at` |
 | `processed_uri` | Agent Data | `s3://processed-data/<dataset name>/<first 12 chars of hash>/data.parquet` |
 | `dataset_hash` | Agent Data | `"sha256:"` + 64 hex characters, computed on the clean Parquet file |
 | `row_count` | Agent Data | Rows after cleaning |
