@@ -1,0 +1,14 @@
+# k8s/service.yaml → makes the model API reachable at http://localhost:30080 on this PC
+apiVersion: v1
+kind: Service
+metadata:
+  name: adult-income-api
+  namespace: adult-income
+spec:
+  type: NodePort                                   # → opens a port on the cluster's machine
+  selector:
+    app: adult-income-api                          # → sends requests to the pods of the deployment
+  ports:
+    - port: 80
+      targetPort: 8000                             # → the API's port inside the container
+      nodePort: 30080                              # → the port you call from your PC

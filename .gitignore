@@ -28,3 +28,6 @@ orchestrator/runs.db*
 .idea/
 .vscode/
 .DS_Store
+
+# → Agent Release's Kubernetes login (contains a token)
+k8s/*.kubeconfig

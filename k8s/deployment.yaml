@@ -1,0 +1,64 @@
+# k8s/deployment.yaml → the model API on Kubernetes. For each new model version, Agent Release
+# replaces every value that starts with a dollar sign, then applies this file and service.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: adult-income-api
+  namespace: adult-income
+  labels:
+    app: adult-income-api
+spec:
+  replicas: 2                                      # → two copies: one can be replaced while the other answers
+  revisionHistoryLimit: 5                          # → keep the last versions, so a rollback is possible
+  progressDeadlineSeconds: 120                     # → a version not ready after 2 minutes counts as failed
+  selector:
+    matchLabels:
+      app: adult-income-api
+  strategy:
+    type: RollingUpdate                            # → progressive deployment: pods are replaced one by one
+    rollingUpdate:
+      maxSurge: 1                                  # → start at most 1 extra pod with the new version
+      maxUnavailable: 0                            # → never remove an old pod before a new one is ready
+  template:
+    metadata:
+      labels:
+        app: adult-income-api
+        model-version: "${MODEL_VERSION}"
+      annotations:                                 # → lineage: where this version comes from
+        mlops/model: "${MODEL_NAME}"
+        mlops/model-version: "${MODEL_VERSION}"
+        mlops/dataset-hash: "${DATASET_HASH}"
+        mlops/git-commit: "${GIT_COMMIT}"
+        mlops/mlflow-run-id: "${MLFLOW_RUN_ID}"
+        mlops/pipeline-run-id: "${PIPELINE_RUN_ID}"
+        mlops/approved-by: "${APPROVED_BY}"
+    spec:
+      containers:
+        - name: api
+          image: "${IMAGE}"                        # → e.g. localhost:5001/adult-income-classifier:3
+          imagePullPolicy: IfNotPresent            # → use the image Agent Release just built, if present
+          ports:
+            - containerPort: 8000
+          env:
+            - name: FAIL_HEALTHCHECK               # → "true" only for the rollback demo
+              value: "${FAIL_HEALTHCHECK}"
+          readinessProbe:                          # → a new pod gets traffic only once /health answers
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:                           # → a pod that stops answering is restarted
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi

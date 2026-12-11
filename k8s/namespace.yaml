@@ -1,0 +1,6 @@
+# k8s/namespace.yaml → a separate space in the cluster for the model API
+# Applied once by scripts/setup_kubernetes.py. Agent Release may only act inside this namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: adult-income

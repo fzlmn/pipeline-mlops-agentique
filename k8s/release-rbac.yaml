@@ -1,0 +1,57 @@
+# k8s/release-rbac.yaml → Agent Release's own Kubernetes account and its rights
+# Applied once by scripts/setup_kubernetes.py, with your admin access.
+# The statement's rule "only Agent Release can change the cluster" becomes real here:
+# Agent Release uses this account (not your admin one), and the account can only manage the model
+# API inside the "adult-income" namespace. No other agent gets a Kubernetes account at all.
+
+# → the account itself
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent-release
+  namespace: adult-income
+---
+# → what the account may do, only inside "adult-income"
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: agent-release
+  namespace: adult-income
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]                     # → create and update the model API (rolling updates, rollback)
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]                     # → read the old versions, needed by "rollout undo"
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]                            # → watch the new pods start (read only)
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["services"]                        # → expose the API on http://localhost:30080
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+---
+# → give those rights to the account
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agent-release
+  namespace: adult-income
+subjects:
+  - kind: ServiceAccount
+    name: agent-release
+    namespace: adult-income
+roleRef:
+  kind: Role
+  name: agent-release
+  apiGroup: rbac.authorization.k8s.io
+---
+# → a token for the account (its "password"); setup_kubernetes.py puts it in a local kubeconfig file
+apiVersion: v1
+kind: Secret
+metadata:
+  name: agent-release-token
+  namespace: adult-income
+  annotations:
+    kubernetes.io/service-account.name: agent-release
+type: kubernetes.io/service-account-token
