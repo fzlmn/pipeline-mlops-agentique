@@ -1,0 +1,25 @@
+# .github/workflows/tests.yml → runs all the automated tests at every push to main and every pull request
+# It runs on a GitHub machine (not your PC), so it is safe for pull requests from anyone.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read                                   # → this workflow only needs to read the code
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest                         # → a fresh GitHub-hosted Linux machine
+    steps:
+      - uses: actions/checkout@v7                  # → download the repository
+      - uses: actions/setup-python@v7              # → install Python 3.12, with a pip cache
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install the pinned libraries
+        run: pip install -r requirements.txt
+      - name: Run the tests (quality gate, orchestrator, Agent Release, CI/CD trigger)
+        run: python -m pytest

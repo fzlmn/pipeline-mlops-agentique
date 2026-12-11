@@ -4,6 +4,8 @@
 #   minio-init  → runs once: creates buckets, agent accounts and their rights
 #   mlflow      → experiment tracking + model registry on :5000, models stored in MinIO, login required
 #   mlflow-init → runs once: creates the experiment, the model and one MLflow account per agent
+#   registry    → local image registry on :5001, where Agent Release pushes the model API images
+#   trigger     → receives MinIO upload events and starts the GitHub Actions pipeline (CI/CD trigger)
 #
 # Start:   docker compose up -d --build
 # Status:  docker compose ps
@@ -27,12 +29,17 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}               # → admin login, read from .env
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}       # → admin password, read from .env
       MINIO_UPDATE: "off"                               # → never try to self-update inside the container
+      MINIO_NOTIFY_WEBHOOK_ENABLE_PIPELINE: "on"        # → CI/CD trigger: send upload events to a webhook...
+      MINIO_NOTIFY_WEBHOOK_ENDPOINT_PIPELINE: http://trigger:8080/minio-event   # → ...the trigger container
+      MINIO_NOTIFY_WEBHOOK_AUTH_TOKEN_PIPELINE: ${TRIGGER_AUTH_TOKEN}           # → ...proving it's MinIO calling
     ports:
       - "127.0.0.1:9000:9000"                           # → S3 API: what boto3 and MLflow talk to (this PC only)
       - "127.0.0.1:9001:9001"                           # → web console: open http://localhost:9001 (this PC only)
       # → "127.0.0.1:" = reachable from this PC only, not from other devices on the Wi-Fi
     volumes:
       - minio-data:/data                                # → buckets survive restarts (named Docker volume)
+    depends_on:
+      - trigger                                         # → start the webhook first, so MinIO can reach it
     healthcheck:
       test: ["CMD", "silo", "healthcheck", "ready"]     # → "is the server ready to accept requests?"
       interval: 5s                                      # → check every 5 seconds
@@ -119,6 +126,24 @@ services:
       - ./dataset.yaml:/init/dataset.yaml:ro                         # → experiment and model names (read-only)
     restart: "no"                                       # → runs once and exits, that's normal
 
+  trigger:
+    build: ./infra/trigger                              # → infra/trigger/relay.py: MinIO event → GitHub Actions
+    environment:
+      TRIGGER_AUTH_TOKEN: ${TRIGGER_AUTH_TOKEN}         # → the secret MinIO must send
+      GITHUB_DISPATCH_TOKEN: ${GITHUB_DISPATCH_TOKEN:-} # → lets it start the workflow (empty = trigger off)
+      GITHUB_REPOSITORY: ${GITHUB_REPOSITORY:-fzlmn/pipeline-mlops-agentique}
+    restart: unless-stopped
+    # → no "ports:" on purpose: only containers on the Docker network (MinIO) can call it
+
+  registry:
+    image: registry:3.1.4                               # → Docker's official image registry
+    ports:
+      - "127.0.0.1:5001:5000"                           # → push to localhost:5001 (5000 is MLflow's port)
+    volumes:
+      - registry-data:/var/lib/registry                 # → the pushed images survive restarts
+    restart: unless-stopped
+
 volumes:
   minio-data:                                           # → where MinIO keeps all buckets
+  registry-data:                                        # → where the registry keeps the model API images
   mlflow-db:                                            # → where MLflow keeps runs, metrics and the registry

@@ -52,7 +52,10 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.command == "start":
-        print_run(start_run({"bucket": args.bucket, "key": args.key, "triggered_by": args.by}))
+        run = start_run({"bucket": args.bucket, "key": args.key, "triggered_by": args.by})
+        print_run(run)
+        if run["state"].get("status") in ("failed", "rejected"):
+            sys.exit(1)                            # → non-zero exit: GitHub Actions marks the job as failed
     elif args.command == "list":
         for run in list_runs():
             s = run["state"]

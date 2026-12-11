@@ -48,5 +48,16 @@ add_user "$UPLOADER_ACCESS_KEY"       "$UPLOADER_SECRET_KEY"       data-uploader
 add_user "$MLFLOW_S3_ACCESS_KEY"      "$MLFLOW_S3_SECRET_KEY"      mlflow-server
 # → one line per account, keys come from .env through docker-compose
 
+# --- 4. Upload events: a new .csv in raw-data starts the pipeline (CI/CD trigger) ----------
+# → the webhook target "PIPELINE" is defined in docker-compose.yml (MINIO_NOTIFY_WEBHOOK_*_PIPELINE).
+#   Its id may appear in upper or lower case depending on the server version: try both.
+#   A failure here only prints a warning: the rest of the platform keeps working without the trigger.
+if mc event add local/raw-data arn:minio:sqs::PIPELINE:webhook --event put --suffix .csv --ignore-existing \
+   || mc event add local/raw-data arn:minio:sqs::pipeline:webhook --event put --suffix .csv --ignore-existing; then
+  echo "Upload event set: a new .csv in raw-data starts the pipeline."
+else
+  echo "WARNING: could not set the upload event; the CI/CD trigger is off (see docker compose logs minio)."
+fi
+
 echo "MinIO setup done: 3 buckets, 6 accounts with limited rights."
 # → this line in "docker compose logs minio-init" means everything worked

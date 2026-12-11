@@ -1,0 +1,50 @@
+# .github/workflows/pipeline.yml → starts the MLOps pipeline on the self-hosted runner (your PC)
+#
+# Started by:
+#   - an upload of a .csv to the raw-data bucket: MinIO → trigger container → "dataset-uploaded" event
+#   - or by hand: GitHub → Actions → Pipeline → Run workflow
+# Never by a pull request: the runner is your own PC, so only people with write access can start it.
+#
+# The run goes through Data, Training, QA and the quality gate, then waits for a human approval in
+# the Streamlit interface. The job fails (red) if an agent failed or the quality gate rejected the
+# model, and GitHub notifies you by e-mail.
+name: Pipeline
+
+on:
+  repository_dispatch:
+    types: [dataset-uploaded]                      # → sent by infra/trigger/relay.py
+  workflow_dispatch:
+    inputs:
+      key:
+        description: File in the bucket
+        required: true
+        default: adult.csv
+      bucket:
+        description: Bucket
+        required: true
+        default: raw-data
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline                                  # → one pipeline run at a time on your PC
+  cancel-in-progress: false
+
+jobs:
+  run-pipeline:
+    runs-on: [self-hosted, Windows]                # → the runner you registered on your PC
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell
+        working-directory: ${{ vars.PIPELINE_DIR }}   # → your repository folder (a GitHub variable, not in the code)
+    env:
+      # → passed through environment variables, never pasted into the command line: a file name
+      #   can't inject commands this way
+      BUCKET: ${{ github.event.client_payload.bucket || inputs.bucket }}
+      KEY: ${{ github.event.client_payload.key || inputs.key }}
+      TRIGGERED_BY: GitHub Actions run ${{ github.run_id }} (${{ github.event_name }})
+    steps:
+      - name: Start the pipeline (it pauses at the human approval step)
+        run: .\.venv\Scripts\python.exe -m orchestrator start --bucket "$env:BUCKET" --key "$env:KEY" --by "$env:TRIGGERED_BY"
