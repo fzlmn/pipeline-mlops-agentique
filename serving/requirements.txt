@@ -1,0 +1,7 @@
+# serving/requirements.txt → libraries inside the model API image (same versions as training)
+mlflow-skinny==3.18.0   # → the light MLflow package: enough to load a model, without the server
+scikit-learn==1.9.1     # → must match the version that trained the model
+pandas==2.3.3
+numpy==2.5.5
+fastapi==0.167.0        # → the web framework of the API
+uvicorn==0.56.0         # → the web server that runs it

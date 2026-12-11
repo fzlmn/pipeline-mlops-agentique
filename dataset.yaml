@@ -32,3 +32,19 @@ expected_columns:                      # → Great Expectations checks every new
 model_name: adult-income-classifier    # → name of the model in the MLflow registry
 random_seed: 42                        # → fixed seed so training is reproducible (required by the statement)
 test_size: 0.2                         # → 20% of the rows are kept aside to evaluate the model
+
+api_example:                           # → one person, sent by Agent Release to test the deployed API
+  - age: 39
+    workclass: State-gov
+    fnlwgt: 77516
+    education: Bachelors
+    education_num: 13
+    marital_status: Never-married
+    occupation: Adm-clerical
+    relationship: Not-in-family
+    race: White
+    sex: Male
+    capital_gain: 2174
+    capital_loss: 0
+    hours_per_week: 40
+    native_country: United-States
