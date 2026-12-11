@@ -14,3 +14,16 @@ gatherUsageStats = false
 [client]
 # → hide Streamlit's own "Deploy" button: it publishes to Streamlit's cloud, not to our pipeline
 toolbarMode = "minimal"
+
+[theme]
+# → the interface colors: orange for actions, teal for information, light grey page with white cards
+base = "light"
+primaryColor = "#F26A21"
+backgroundColor = "#F4F5F7"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1E2430"
+borderColor = "#E7E9EE"
+linkColor = "#0D4B5C"
+baseRadius = "10px"
+showWidgetBorder = true
+chartCategoricalColors = ["#F26A21", "#0D4B5C", "#16A34A", "#D97706", "#6B7280"]

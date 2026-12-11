@@ -38,6 +38,7 @@ def main() -> None:
     start.add_argument("--key", required=True, help="file name in the bucket, e.g. adult.csv")
     start.add_argument("--bucket", default="raw-data")
     start.add_argument("--by", default="manual", help="who or what started the run")
+    start.add_argument("--run-id", default=None, help="optional run id (used by the web interface)")
 
     commands.add_parser("list", help="list every run")
     show = commands.add_parser("show", help="show one run")
@@ -52,7 +53,7 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.command == "start":
-        run = start_run({"bucket": args.bucket, "key": args.key, "triggered_by": args.by})
+        run = start_run({"bucket": args.bucket, "key": args.key, "triggered_by": args.by}, run_id=args.run_id)
         print_run(run)
         if run["state"].get("status") in ("failed", "rejected"):
             sys.exit(1)                            # → non-zero exit: GitHub Actions marks the job as failed

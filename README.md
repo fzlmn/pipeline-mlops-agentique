@@ -113,7 +113,7 @@ flowchart TB
 | Orchestrator | Runs the agents in order, holds the shared state, stops on failure, waits for approval |
 | MLflow | Experiment tracking and model registry, behind a login, storing its files in object storage |
 | Quality gate | Evaluates the QA report against the declarative policy and returns `pass` or `reject` |
-| Web interface | Lists the runs, shows each agent's decisions, and holds the approval button |
+| Web interface | Tracks each run live, step by step, shows every agent's decisions and the QA results, and holds the approval button |
 | Kubernetes | Serves the approved model behind an API, updated with rolling deployments |
 
 ## The agents
@@ -225,7 +225,7 @@ pipeline-mlops-agentique/
 ├── contracts/              # hand-off formats between agents, with full examples
 ├── quality_gate/           # declarative promotion policy
 ├── orchestrator/           # LangGraph pipeline
-├── ui/                     # Streamlit interface: runs, decisions, approval
+├── ui/                     # Streamlit interface: live run tracker, approval review, notifications
 ├── k8s/                    # Kubernetes manifests for the model API
 ├── infra/
 │   ├── minio/              # buckets, versioning, per-agent accounts and policies
@@ -292,14 +292,14 @@ python -m orchestrator approve <run_id> --by "Your Name"
 - [x] Least-privilege accounts for every agent, with an automated rights test
 - [x] Agent contracts and shared state format
 - [x] Declarative quality gate policy
-- [ ] Agent Data: validation, cleaning, versioning by hash
+- [x] Agent Data: validation, cleaning, versioning by hash
 - [ ] Agent Training: reproducible training, MLflow logging, model registry
 - [ ] Agent QA: non-regression, robustness, fairness, drift
 - [x] Quality gate engine, with automated tests
 - [x] LangGraph orchestrator with failure handling, notifications and a pause for human approval
-- [ ] Streamlit interface with human approval
-- [ ] Agent Release: image build, progressive deployment on Kubernetes, rollback
-- [ ] CI/CD trigger from the object storage event
+- [x] Streamlit interface with human approval
+- [x] Agent Release: image build, progressive deployment on Kubernetes, rollback
+- [x] CI/CD trigger from the object storage event
 - [ ] Agentic vs classic pipeline comparison
 
 ## Team

@@ -44,11 +44,12 @@ def new_run_id() -> str:
     return f"run-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
 
 
-def start_run(trigger: dict, db_path=None) -> dict:
+def start_run(trigger: dict, db_path=None, run_id: str | None = None) -> dict:
     """→ Start a new run and execute it until it ends or pauses for approval.
-    trigger: {"bucket": "raw-data", "key": "adult.csv", "triggered_by": "..."}"""
+    trigger: {"bucket": "raw-data", "key": "adult.csv", "triggered_by": "..."}
+    run_id: optional; the web interface chooses it so it can follow the run while it executes."""
     pipeline = open_pipeline(db_path)
-    run_id = new_run_id()
+    run_id = run_id or new_run_id()
     initial = {
         "run_id": run_id,
         "trigger": trigger,
