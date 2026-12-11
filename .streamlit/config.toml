@@ -1,0 +1,16 @@
+# .streamlit/config.toml → settings Streamlit reads when started from the repository folder
+# ("streamlit run ui/app.py")
+
+[server]
+# → reachable from this PC only, like MinIO and MLflow
+address = "127.0.0.1"
+# → don't ask for an email address on the first start
+headless = true
+
+[browser]
+# → don't send usage statistics to Streamlit
+gatherUsageStats = false
+
+[client]
+# → hide Streamlit's own "Deploy" button: it publishes to Streamlit's cloud, not to our pipeline
+toolbarMode = "minimal"
