@@ -32,8 +32,7 @@ from agents.common import AgentError, ROOT, decision, load_dataset_config, now, 
 from agents.ml_utils import feature_columns, load_processed, split_data
 
 NOISE_LEVEL = 0.05          # → each numeric value is multiplied by (1 + noise), noise ~ 5% (relative noise)
-MAX_ACCURACY_DROP = 0.03    # → robustness passes if accuracy falls by 0.03 or less (policy v2)MAX_ACCURACY_DROP = 0.02    # → robustness passes if accuracy falls by 0.02 or less
-DRIFT_THRESHOLD = 0.1       # → same threshold Evidently uses for a column to count as drifted
+MAX_ACCURACY_DROP = 0.03    # → robustness passes if accuracy falls by 0.03 or less (policy v2)DRIFT_THRESHOLD = 0.1       # → same threshold Evidently uses for a column to count as drifted
 TESTS_FILE = ROOT / "tests" / "test_model_quality.py"
 
 
@@ -66,11 +65,6 @@ class _Plugin:
                 self.failed.append(report.nodeid.split("::")[-1])
 
 
-def run_tests(model, X_test, y_test, cfg, metrics) -> dict:
-    plugin = _Plugin(model, X_test, y_test, cfg, metrics)
-    pytest.main([str(TESTS_FILE), "-q", "-p", "no:cacheprovider", "--import-mode=importlib",
-                 "--disable-warnings", "--no-header", "-rN"], plugins=[plugin])
-    return {"passed": plugin.passed, "failed": len(plugin.failed), "failed_names": plugin.failed}
 
 
 # ============================================================================
