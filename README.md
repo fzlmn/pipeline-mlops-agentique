@@ -257,7 +257,7 @@ The same steps also run as a classic, non-agentic script on the same data. The t
 - **Error handling:** how each version reacts to bad data, a weaker model or a failed deployment.
 - **Human effort:** the manual work each version needs.
 
-The results are in the section [Résultats de la comparaison](#résultats-de-la-comparaison) below and in the project report.
+The results are in the section [Comparison results](#comparison-results) below and in the project report.
 
 ### The classic pipeline: `scripts/classic_pipeline.py`
 
@@ -311,72 +311,72 @@ python scripts/classic_pipeline.py data/demo/adult_bad.csv --skip-deploy   # cla
 
 The `data/` folder is not pushed to Git, so each team member regenerates the file with the script.
 
-### Résultats de la comparaison
+### Comparison results
 
-La comparaison a été faite sur les **mêmes trois fichiers** que la démo : `adult_batch1.csv` (30 000 personnes), `adult_drift.csv` (48 842 personnes, population plus âgée) et `adult_bad.csv` (fichier défectueux). Le pipeline agentique a été lancé par un dépôt de fichier dans `raw-data` (démo du 13 décembre 2026). Le script classique a été lancé avec `--skip-deploy`, pour ne pas remplacer le modèle de production :
+The comparison used the **same three files** as the demo: `adult_batch1.csv` (30,000 people), `adult_drift.csv` (48,842 people, an older population) and `adult_bad.csv` (defective file). The agentic pipeline was started by uploading each file to `raw-data` (demo of 13 December 2026). The classic script was run with `--skip-deploy`, so it does not replace the production model:
 
-```powershell
+```bash
 python scripts/classic_pipeline.py data/demo/adult_batch1.csv --skip-deploy
 python scripts/classic_pipeline.py data/demo/adult_drift.csv --skip-deploy
 python scripts/classic_pipeline.py data/demo/adult_bad.csv --skip-deploy
 ```
 
-#### Mesures
+#### Measurements
 
-| Fichier | Pipeline agentique | Pipeline classique |
+| File | Agentic pipeline | Classic pipeline |
 | --- | --- | --- |
-| `adult_batch1.csv` (30 000 lignes) | **3 min 11 s** avant l'approbation (Data 16 s, Training 2 min 14 s, QA 41 s, porte qualité 0 s) | **9,0 s** (lecture 0,1 s, nettoyage 0,1 s, entraînement 8,8 s). 29 980 lignes conservées |
-| `adult_drift.csv` (48 842 lignes) | **3 min 39 s** avant l'approbation (Data 20 s, Training 2 min 11 s, QA 1 min 08 s) | **12,6 s** (lecture 0,1 s, nettoyage 0,2 s, entraînement 12,2 s). 48 790 lignes conservées |
-| `adult_bad.csv` (colonne retirée) | Arrêt à l'agent Data en **4 s**, équipe notifiée, production intacte | Plantage immédiat avec une trace Python : `AgentError: columns missing from the raw file: ['education_num']` |
+| `adult_batch1.csv` (30,000 rows) | **3 min 11 s** before the approval (Data 16 s, Training 2 min 14 s, QA 41 s, gate 0 s) | **9.0 s** (read 0.1 s, clean 0.1 s, train 8.8 s). 29,980 rows kept |
+| `adult_drift.csv` (48,842 rows) | **3 min 39 s** before the approval (Data 20 s, Training 2 min 11 s, QA 1 min 08 s) | **12.6 s** (read 0.1 s, clean 0.2 s, train 12.2 s). 48,790 rows kept |
+| `adult_bad.csv` (column removed) | Stopped at Agent Data in **4 s**, team notified, production untouched | Immediate crash with a Python traceback: `AgentError: columns missing from the raw file: ['education_num']` |
 
-| Modèle obtenu | `adult_batch1.csv` | `adult_drift.csv` |
+| Model obtained | `adult_batch1.csv` | `adult_drift.csv` |
 | --- | --- | --- |
-| Pipeline agentique | accuracy 0,8702, F1 0,7086, ROC AUC 0,923 | accuracy 0,8699, F1 0,7052, ROC AUC 0,9264 |
-| Pipeline classique | accuracy 0,8702, F1 0,7086, ROC AUC 0,923 | accuracy 0,8699, F1 0,7052, ROC AUC 0,9264 |
+| Agentic pipeline | accuracy 0.8702, F1 0.7086, ROC AUC 0.923 | accuracy 0.8699, F1 0.7052, ROC AUC 0.9264 |
+| Classic pipeline | accuracy 0.8702, F1 0.7086, ROC AUC 0.923 | accuracy 0.8699, F1 0.7052, ROC AUC 0.9264 |
 
 <p align="center">
-  <img src="docs/classic-batch1.png" alt="Pipeline classique sur adult_batch1 : nettoyage, entraînement et temps" width="49%">
-  <img src="docs/classic-drift.png" alt="Pipeline classique sur adult_drift : nettoyage, entraînement et temps" width="49%">
+  <img src="docs/classic-batch1.png" alt="Classic pipeline on adult_batch1: cleaning, training and timings" width="49%">
+  <img src="docs/classic-drift.png" alt="Classic pipeline on adult_drift: cleaning, training and timings" width="49%">
 </p>
 <p align="center">
-  <img src="docs/classic-bad-traceback.png" alt="Pipeline classique sur adult_bad : trace Python, aucune notification" width="70%">
+  <img src="docs/classic-bad-traceback.png" alt="Classic pipeline on adult_bad: Python traceback, no notification" width="70%">
 </p>
 
-#### Tableau comparatif
+#### Comparison table
 
-| Critère | Pipeline agentique | Pipeline classique |
+| Criterion | Agentic pipeline | Classic pipeline |
 | --- | --- | --- |
-| **Durée d'un run** | 3 min 11 s à 3 min 39 s avant l'approbation | 9,0 s à 12,6 s |
-| **Qualité du modèle** | Identique (mêmes métriques, même code de nettoyage et d'entraînement) | Identique |
-| **Déclenchement** | Automatique : le dépôt du fichier dans `raw-data` lance le run via GitHub Actions | Manuel : il faut lancer la commande à la main pour chaque fichier |
-| **Fichier défectueux** | Arrêt à l'agent Data en 4 s, étape rouge dans l'interface, notification, run conservé dans l'historique | Trace Python dans le terminal, aucune notification, aucune trace conservée |
-| **Dérive des données** | Mesurée avec Evidently (14 % des colonnes pour `adult_drift`), avertissement affiché à l'approbateur | Non mesurée : le nouveau fichier est traité comme n'importe quel autre |
-| **Modèle plus faible ou injuste** | Rejeté par la porte qualité (non-régression, équité, robustesse), rien n'est déployé | Aucune porte : un modèle entraîné est toujours déployé |
-| **Déploiement défaillant** | Test de fumée puis retour arrière automatique (démo run 5 : la version 3 continue de servir) | Aucun contrôle : une version défaillante reste déployée |
-| **Traçabilité** | État partagé, journal de décisions par agent, suivi MLflow, `metadata.json` (jeu de données, commit, métriques, auteur) | Affichage dans le terminal uniquement, modèle enregistré dans un dossier temporaire |
-| **Droits d'accès** | 6 comptes restreints, seul l'agent Release modifie le cluster, et seulement après approbation | Une seule identité administrateur |
-| **Contrôle humain** | Bouton d'approbation avant la production | Aucun |
+| **Run duration** | 3 min 11 s to 3 min 39 s before the approval | 9.0 s to 12.6 s |
+| **Model quality** | Identical (same metrics, same cleaning and training code) | Identical |
+| **Trigger** | Automatic: uploading the file to `raw-data` starts the run through GitHub Actions | Manual: the command must be run by hand for each file |
+| **Defective file** | Stopped at Agent Data in 4 s, red step in the interface, notification, run kept in the history | Python traceback in the terminal, no notification, nothing kept |
+| **Data drift** | Measured with Evidently (14% of the columns for `adult_drift`), warning shown to the approver | Not measured: the new file is treated like any other |
+| **Weaker or unfair model** | Rejected by the quality gate (non-regression, fairness, robustness), nothing is deployed | No gate: a trained model is always deployed |
+| **Failed deployment** | Smoke test, then automatic rollback (demo run 5: version 3 kept serving) | No check: a broken version stays deployed |
+| **Traceability** | Shared state, decision log per agent, MLflow tracking, `metadata.json` (dataset, commit, metrics, author) | Terminal output only, model saved in a temporary folder |
+| **Access rights** | 6 restricted accounts, only Agent Release can modify the cluster, and only after approval | One admin identity |
+| **Human control** | Approval button before production | None |
 
-#### Interprétation
+#### Interpretation
 
-**1. Le pipeline classique est environ 17 à 21 fois plus rapide, mais il fait beaucoup moins.** Il lit, nettoie et entraîne (9,0 s et 12,6 s). Le pipeline agentique prend 3 min 11 s et 3 min 39 s avant l'approbation, car il ajoute la validation Great Expectations, l'enregistrement du jeu de données sous son hash, le suivi et l'enregistrement dans MLflow, puis toute l'étape QA (tests, comparaison avec la production, équité, robustesse, dérive). Ces minutes ne sont pas du temps perdu : elles achètent les contrôles qui permettent de faire confiance au modèle. À l'échelle d'un réentraînement qui n'arrive que de temps en temps, trois minutes automatiques avant une approbation humaine sont négligeables.
+**1. The classic pipeline is about 17 to 21 times faster, but it does much less.** It reads, cleans and trains (9.0 s and 12.6 s). The agentic pipeline takes 3 min 11 s and 3 min 39 s before the approval, because it adds Great Expectations validation, storing the dataset under its hash, MLflow tracking and registration, and the whole QA step (tests, comparison with production, fairness, robustness, drift). These minutes are not wasted: they buy the checks that make the model trustworthy. For a retraining that only happens from time to time, three automatic minutes before a human approval are negligible.
 
-**2. La qualité du modèle est la même.** Les deux pipelines donnent exactement les mêmes métriques sur les mêmes données, car ils réutilisent le même code de nettoyage et d'entraînement. L'architecture agentique n'améliore donc pas le modèle lui-même. Ce qu'elle apporte, c'est la **maîtrise** : savoir si le modèle peut aller en production, et pouvoir le prouver.
+**2. Model quality is the same.** Both pipelines produce exactly the same metrics on the same data, because they reuse the same cleaning and training code. The agentic architecture does not improve the model itself. What it brings is **control**: knowing whether the model can go to production, and being able to prove it.
 
-**3. Les deux détectent le fichier défectueux, mais pas de la même façon.** Le script classique réutilise la fonction de nettoyage de l'agent Data, donc il voit lui aussi la colonne manquante. La différence est ce qui se passe ensuite : le pipeline agentique s'arrête proprement en 4 s, marque l'étape en rouge, notifie l'équipe et garde une trace du run. Le script classique plante avec une trace Python dans un terminal que personne ne regarde forcément, et rien n'est conservé. Dans un pipeline lancé automatiquement, cette différence est décisive.
+**3. Both detect the defective file, but not in the same way.** The classic script reuses Agent Data's cleaning function, so it also sees the missing column. The difference is what happens next: the agentic pipeline stops cleanly in 4 s, marks the step red, notifies the team and keeps a record of the run. The classic script crashes with a Python traceback in a terminal that nobody is necessarily watching, and nothing is kept. In a pipeline that starts automatically, this difference is decisive.
 
-**4. Les vrais risques sont ceux que le script classique ne couvre pas.** Il n'a pas de porte qualité, donc un modèle moins bon, injuste ou fragile au bruit serait déployé sans que personne ne le sache. Il n'a pas de test de fumée ni de retour arrière, donc une version cassée resterait en production. La démo agentique montre ces protections en action : le run 1 a été rejeté par la porte qualité (parité de 0,189 et chute de 0,021 sous bruit), et le run 5 a été annulé automatiquement. Ces comportements du script classique découlent de sa conception (voir le tableau « The classic pipeline ») et n'ont pas été testés en déploiement réel, puisque la comparaison utilise `--skip-deploy`.
+**4. The real risks are the ones the classic script does not cover.** It has no quality gate, so a weaker, unfair or noise-sensitive model would be deployed without anyone knowing. It has no smoke test and no rollback, so a broken version would stay in production. The agentic demo shows these protections at work: run 1 was rejected by the quality gate (parity gap 0.189 and accuracy drop 0.021 under noise), and run 5 was rolled back automatically. These behaviours of the classic script follow from its design (see the table in "The classic pipeline") and were not tested on a real deployment, because the comparison uses `--skip-deploy`.
 
-**5. Traçabilité et sécurité.** Pour un modèle en production, le pipeline agentique permet de retrouver le jeu de données (hash), le commit, les métriques, l'auteur et chaque décision des agents. Avec le script classique, on ne retrouve que ce qui est resté affiché dans le terminal. Côté droits, une seule identité administrateur peut tout faire dans le script classique ; dans le pipeline agentique, chaque agent n'accède qu'à ses outils, et le cluster n'est modifiable qu'après approbation humaine.
+**5. Traceability and security.** For a model in production, the agentic pipeline makes it possible to find the dataset (hash), the commit, the metrics, the author and every agent decision. With the classic script, only what stayed on the terminal screen can be found. On access rights, a single admin identity can do everything in the classic script; in the agentic pipeline, each agent only reaches its own tools, and the cluster can only be modified after human approval.
 
-**6. Limites de la comparaison.**
+**6. Limits of the comparison.**
 
-- Les temps ont été mesurés sur **deux machines différentes** (le pipeline agentique sur le PC Windows de Fatima avec Docker Desktop, le script classique sur le PC Fedora d'Aya) : ils donnent des ordres de grandeur, pas une mesure exacte.
-- Chaque fichier a été exécuté **une seule fois** par pipeline.
-- Le temps d'entraînement du pipeline agentique inclut le suivi MLflow et les échanges avec le stockage, que le script classique n'a pas.
-- Le comportement du script classique face à un modèle injuste ou à un déploiement défaillant vient de sa conception et n'a pas été mesuré en déploiement réel.
+- The timings were measured on **two different machines** (the agentic pipeline on Fatima's Windows PC with Docker Desktop, the classic script on Aya's Fedora PC): they give orders of magnitude, not an exact measure.
+- Each file was run **only once** per pipeline.
+- The agentic training time includes MLflow tracking and exchanges with object storage, which the classic script does not have.
+- The classic script's behaviour with an unfair model or a failed deployment comes from its design and was not measured on a real deployment.
 
-**Conclusion.** Le pipeline classique gagne sur la vitesse et la simplicité, et suffit pour une expérience ponctuelle. Dès qu'un modèle doit être réentraîné régulièrement et servi en production, le pipeline agentique est préférable : il coûte quelques minutes de calcul automatique et un clic d'approbation, et il apporte des contrôles de qualité, de l'équité, un retour arrière automatique, des droits limités et une traçabilité complète.
+**Conclusion.** The classic pipeline wins on speed and simplicity, and is enough for a one-off experiment. As soon as a model must be retrained regularly and served in production, the agentic pipeline is preferable: it costs a few minutes of automatic computation and one approval click, and it brings quality and fairness checks, automatic rollback, limited rights and complete traceability.
 
 ## Use case
 
