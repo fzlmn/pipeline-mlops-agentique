@@ -32,6 +32,8 @@ from agents.common import load_dataset_config, s3_client, use_mlflow_account   #
 from orchestrator.service import answer_approval, start_run     # noqa: E402
 
 problems: list[str] = []
+reached_approval = 0          # → runs that really paused for a human
+gate_rejected = 0             # → runs the quality gate stopped before the approval step
 
 
 def check(ok: bool, good: str, bad: str) -> bool:
@@ -65,11 +67,15 @@ def check_run(key: str, number: int) -> None:
         check(False, "", f"run failed before the approval: {state.get('error')}")
         return
     if status == "rejected" and state.get("gate_decision", {}).get("decision") == "reject":
+        global gate_rejected
+        gate_rejected += 1
         print(f"  NOTE the quality gate rejected this model ({state['gate_decision']['failed_rules']}); "
               "the approval step was not reached, which is also correct (nothing deployed).")
         check(not state.get("release"), "nothing was deployed", "a release exists although the gate rejected")
         return
 
+    global reached_approval
+    reached_approval += status == "waiting_approval"
     check(status == "waiting_approval", "the run is paused at the human approval step",
           f"the run did not wait for approval (status: {status})")
     check(run["waiting_at"] == ["approval"], "LangGraph is waiting at the 'approval' node",
@@ -136,8 +142,14 @@ def main() -> None:
     print("  MLflow http://localhost:5000 → experiment 'adult-income', one run per pipeline run with metrics")
     print("         and tags; Models → adult-income-classifier, alias 'staging' (never 'production' here)")
     print("  UI     streamlit run ui/app.py → the rejected runs, with every agent's decisions")
-    print("\n" + ("ALL CHECKS PASSED" if not problems else f"{len(problems)} PROBLEM(S):\n  - " + "\n  - ".join(problems)))
-    sys.exit(1 if problems else 0)
+    if problems:
+        print(f"\n{len(problems)} PROBLEM(S):\n  - " + "\n  - ".join(problems))
+        sys.exit(1)
+    if reached_approval == 0:                    # → nothing proved that a human is asked
+        print(f"\nSERVICES OK, BUT THE APPROVAL STEP WAS NOT VERIFIED: the quality gate stopped "
+              f"{gate_rejected} run(s) before it.\nFix the gate (see the rejected rules above) and run again.")
+        sys.exit(2)
+    print(f"\nALL CHECKS PASSED: {reached_approval} run(s) paused for a human approval and nothing was deployed.")
 
 
 if __name__ == "__main__":
