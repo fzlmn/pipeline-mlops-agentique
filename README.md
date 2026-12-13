@@ -164,9 +164,9 @@ rules:
     on_fail: reject
 
   - id: fairness
-    field: fairness.demographic_parity_difference
+    field: fairness.equalized_odds_difference
     operator: "<"
-    threshold: 0.1
+    threshold: 0.15
     on_fail: reject
 ```
 
@@ -174,11 +174,14 @@ rules:
 | --- | --- | --- |
 | Tests | No test of the QA suite fails | Reject |
 | Non-regression | Accuracy at least equal to the production model's | Reject |
-| Fairness | Demographic parity difference across `sex` below 0.1 | Reject |
-| Robustness | The robustness test passes | Reject |
+| Fairness | Equalized odds difference across `sex` below 0.15: the model's error rates are close for both groups | Reject |
+| Demographic parity | Gap in positive predictions across `sex` below 0.1 | Warn the approver |
+| Robustness | Accuracy drops by at most 0.03 with 5% noise on the numeric features | Reject |
 | Drift | Fewer than 10% of the features drifted | Warn the approver |
 
 A run that passes every rule still needs a human approval before release.
+
+The policy is at version 2. Version 1 blocked on demographic parity below 0.1 and rejected the first model trained on real data. In Adult Income itself, 30.3% of men and 10.9% of women earn more than 50K, so every accurate model had a parity gap of 0.18 to 0.19. Version 2 blocks on equalized odds instead and keeps demographic parity as a warning for the approver. Every gate decision records the policy version it used.
 
 ## Traceability and reproducibility
 

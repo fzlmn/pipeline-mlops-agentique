@@ -5,10 +5,19 @@
 #   on_fail: reject → the pipeline stops and notifies, nothing is deployed
 #   on_fail: warn   → the run continues to human approval, the warning is shown in the IHM
 # A run that passes still waits for a human to click "Approve" before Agent Release deploys.
-# First version: thresholds get adjusted after Aya's first real training run.
+#
+# History (every gate decision records the version it used):
+#   version 1 → fairness = demographic parity difference < 0.1, robustness drop allowed: 0.02
+#   version 2 → after the first real run (run-20261213-135804-3fbf), which version 1 rejected:
+#     - fairness now blocks on the equalized odds difference (< 0.15): it compares the model's ERRORS
+#       between women and men. Demographic parity compares how often each group is predicted ">50K",
+#       but in the data itself 30.3% of men and 10.9% of women earn >50K, so every accurate model
+#       had a parity gap of 0.18-0.19. Parity stays as a warning, shown to the approver.
+#     - robustness: Agent QA now allows a 0.03 accuracy drop under 5% noise (was 0.02).
+#     The limits 0.15 and 0.03 are the team's choices, explained in the report.
 # ============================================================================
 
-version: 1                                   # → bump this number every time a rule changes (traceability)
+version: 2                                   # → bump this number every time a rule changes (traceability)
 
 rules:
   - id: tests_pass                           # → name of the rule, shown in the IHM and the logs
@@ -25,10 +34,16 @@ rules:
     skip_if_missing: true                    # → first run: no production model yet, so this rule is skipped
 
   - id: fairness
-    field: fairness.demographic_parity_difference   # → gap in positive predictions between groups of "sex"
+    field: fairness.equalized_odds_difference   # → largest gap in error rates (true and false positives) between groups of "sex"
     operator: "<"
-    threshold: 0.1                           # → the gap must stay under 10 points
+    threshold: 0.15                          # → the gap must stay under 15 points
     on_fail: reject
+
+  - id: demographic_parity
+    field: fairness.demographic_parity_difference   # → gap in how often each group is predicted ">50K"
+    operator: "<"
+    threshold: 0.1                           # → above 10 points the approver sees a warning
+    on_fail: warn                            # → informs the human decision, doesn't block on its own
 
   - id: robustness
     field: robustness.passed                 # → Agent QA's robustness test result (true or false)

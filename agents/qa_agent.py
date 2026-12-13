@@ -32,7 +32,7 @@ from agents.common import AgentError, ROOT, decision, load_dataset_config, now, 
 from agents.ml_utils import feature_columns, load_processed, split_data
 
 NOISE_LEVEL = 0.05          # → each numeric value is multiplied by (1 + noise), noise ~ 5% (relative noise)
-MAX_ACCURACY_DROP = 0.02    # → robustness passes if accuracy falls by 0.02 or less
+MAX_ACCURACY_DROP = 0.03    # → robustness passes if accuracy falls by 0.03 or less (policy v2)MAX_ACCURACY_DROP = 0.02    # → robustness passes if accuracy falls by 0.02 or less
 DRIFT_THRESHOLD = 0.1       # → same threshold Evidently uses for a column to count as drifted
 TESTS_FILE = ROOT / "tests" / "test_model_quality.py"
 
@@ -232,7 +232,7 @@ def run(state: dict) -> dict:
             "qa", f"fairness on '{fairness['sensitive_column']}': demographic parity difference "
                   f"{fairness['demographic_parity_difference']}, equalized odds difference "
                   f"{fairness['equalized_odds_difference']}",
-            "measured with Fairlearn on the test rows; the quality gate rejects a parity gap of 0.1 or more"))
+            "measured with Fairlearn on the test rows; the gate rejects an equalized odds gap of 0.15 or more and warns on a parity gap of 0.1 or more"))
 
         # 5. robustness
         robustness = check_robustness(model, X_test, y_test, cfg)

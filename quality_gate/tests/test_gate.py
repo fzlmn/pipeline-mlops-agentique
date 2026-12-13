@@ -32,14 +32,14 @@ def policy():
 
 def test_policy_file_is_valid(policy):
     assert {rule["id"] for rule in policy["rules"]} == {
-        "tests_pass", "not_worse_than_production", "fairness", "robustness", "drift"}
+        "tests_pass", "not_worse_than_production", "fairness", "demographic_parity", "robustness", "drift"}
 
 
 def test_good_model_passes(report, policy):
     result = evaluate(report, policy)
     assert result["decision"] == "pass"
     assert result["failed_rules"] == [] and result["warnings"] == []
-    assert len(result["checked_rules"]) == 5       # → every rule was checked
+    assert len(result["checked_rules"]) == 6       # → every rule was checked
 
 
 def test_failed_test_rejects(report, policy):
@@ -54,9 +54,15 @@ def test_worse_than_production_rejects(report, policy):
 
 
 def test_unfair_model_rejects(report, policy):
-    report["fairness"]["demographic_parity_difference"] = 0.15
+    report["fairness"]["equalized_odds_difference"] = 0.2   # → the model's errors differ a lot between groups
     result = evaluate(report, policy)
-    assert result["decision"] == "reject" and "fairness" in result["failed_rules"]
+    assert result["decision"] == "reject" and result["failed_rules"] == ["fairness"]
+
+
+def test_parity_gap_only_warns(report, policy):
+    report["fairness"]["demographic_parity_difference"] = 0.19   # → like the real data: 30% of men vs 11% of women
+    result = evaluate(report, policy)
+    assert result["decision"] == "pass" and result["warnings"] == ["demographic_parity"]
 
 
 def test_robustness_failure_rejects(report, policy):
