@@ -33,7 +33,8 @@ from agents.ml_utils import feature_columns, load_processed, split_data
 
 NOISE_LEVEL = 0.05          # → each numeric value is multiplied by (1 + noise), noise ~ 5% (relative noise)
 MAX_ACCURACY_DROP = 0.03    # → robustness passes if accuracy falls by 0.03 or less (policy v2)
-DRIFT_THRESHOLD = 0.1       # → same threshold Evidently uses for a column to count as driftedTESTS_FILE = ROOT / "tests" / "test_model_quality.py"
+DRIFT_THRESHOLD = 0.1       # → same threshold Evidently uses for a column to count as drifted
+TESTS_FILE = ROOT / "tests" / "test_model_quality.py"
 
 
 # ============================================================================
