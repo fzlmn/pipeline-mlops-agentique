@@ -16,9 +16,10 @@
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI%2FCD-2088FF?logo=githubactions&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-interface-FF4B4B?logo=streamlit&logoColor=white)
 ![pytest](https://img.shields.io/badge/pytest-tests-0A9EDC?logo=pytest&logoColor=white)
-![Status](https://img.shields.io/badge/status-in%20development-orange)
+![Status](https://img.shields.io/badge/status-working%20end%20to%20end-brightgreen)
+[![Tests](https://github.com/fzlmn/pipeline-mlops-agentique/actions/workflows/tests.yml/badge.svg)](https://github.com/fzlmn/pipeline-mlops-agentique/actions/workflows/tests.yml)
 
-[Overview](#overview) · [How it works](#how-it-works) · [Architecture](#architecture) · [Security](#security-model-least-privilege-per-agent) · [Quality gate](#declarative-quality-gate) · [Tech stack](#tech-stack) · [Getting started](#getting-started) · [Roadmap](#roadmap)
+[Overview](#overview) · [How it works](#how-it-works) · [Architecture](#architecture) · [Security](#security-model-least-privilege-per-agent) · [Quality gate](#declarative-quality-gate) · [Demo results](#demo-results) · [Tech stack](#tech-stack) · [Getting started](#getting-started) · [Roadmap](#roadmap)
 
 </div>
 
@@ -32,7 +33,7 @@ This project automates the whole lifecycle with a **multi-agent architecture**. 
 
 The project also answers a research question: **what does an agentic pipeline bring compared with a classic, script-based one?** Both versions run on the same data and are compared on time, traceability, error handling and human effort.
 
-> **Status:** under active development (December 2026). The platform, the security model, the agent contracts, the quality gate and the LangGraph orchestrator are done; the agents, the interface, the CI/CD trigger and the Kubernetes release are being built. See the [roadmap](#roadmap).
+> **Status:** working end to end (December 2026). Uploading a dataset starts the pipeline through GitHub Actions; the four agents run, the quality gate and a human decide, and the approved model is served on Kubernetes. The [demo results](#demo-results) show a first deployment, a retraining after the data changed, bad data stopped at the first step and an automatic rollback. The agentic vs classic comparison results are being finalized.
 
 ## Key features
 
@@ -203,8 +204,9 @@ A run only reaches production if every condition below is met. Each one is check
 | Agent Training | The target has both classes, and the saved dataset matches its SHA-256 hash | Run **fails** at Training |
 | Quality gate | No test of the QA suite fails | Run **rejected** |
 | Quality gate | Accuracy is at least the production model's (skipped on the first run, when there is no production model) | Run **rejected** |
-| Quality gate | Demographic parity difference across `sex` is below 0.1 | Run **rejected** |
-| Quality gate | The robustness test passes | Run **rejected** |
+| Quality gate | Equalized odds difference across `sex` is below 0.15 (the model's error rates are close for both groups) | Run **rejected** |
+| Quality gate | Demographic parity difference across `sex` is below 0.1 | **Warning** shown to the approver, the run continues |
+| Quality gate | Accuracy drops by at most 0.03 when 5% noise is added to the numeric columns | Run **rejected** |
 | Quality gate | Fewer than 10% of the columns drifted | **Warning** shown to the approver, the run continues |
 | Human approval | Someone approves in the interface | Run **rejected** if refused, nothing is deployed |
 | Agent Release | The rollout completes and the API's `/health` reports the new version and `/predict` answers 0 or 1 | **Automatic rollback** to the previous version |
@@ -220,6 +222,31 @@ Some data problems are repaired instead of stopping the run. Agent Data records 
 | Extra column | Ignores it |
 
 This is why the demo's bad file has to **remove a column**: text written in a number column only costs a few rows and does not stop the run.
+
+## Demo results
+
+Five runs on 13 December 2026, each started by uploading a file to `raw-data`. The demo files are cut from Adult Income by [`scripts/make_demo_datasets.py`](scripts/make_demo_datasets.py) and [`scripts/make_bad_dataset.py`](scripts/make_bad_dataset.py) to simulate data arriving over time.
+
+| Run | File uploaded | What the pipeline did | Result |
+| --- | --- | --- | --- |
+| 1 | `adult_batch1.csv`: 30,000 people | The gate (policy v1) rejected the model: parity gap 0.189 (limit 0.1), accuracy drop under noise 0.021 (limit 0.02) | **Rejected**, nothing deployed. The analysis led to policy v2 |
+| 2 | `adult_batch1.csv` again | Gate v2 passed, with a warning on the parity gap. Approved by a person | **Version 2 deployed**: accuracy 0.870, F1 0.709, ROC AUC 0.923 |
+| 3 | `adult_drift.csv`: an older population working longer hours | Drift on 14% of the columns (warning). On the new population the new model beat production by 0.0025 accuracy. Approved | **Version 3 replaced version 2** with a rolling update, no downtime |
+| 4 | `adult_bad.csv`: a column removed, text in a number column | Agent Data stopped the run: `columns missing from the raw file: ['education_num']` | **Failed at Data**, team notified, production untouched |
+| 5 | `adult_drift.csv`, with a deliberately broken release | The new pods never became ready within 60 seconds | **Automatic rollback**, version 3 kept serving |
+
+<p align="center">
+  <img src="docs/gate-rejected.png" alt="Run 1: the quality gate rejects the model under policy v1" width="49%">
+  <img src="docs/approval-card.png" alt="Run 2: the approval card with the scores, the checks and the parity warning" width="49%">
+</p>
+<p align="center">
+  <img src="docs/run-deployed.png" alt="Run 2: all six steps done, version 2 deployed" width="49%">
+  <img src="docs/approval-card-drift.png" alt="Run 3: drift and parity warnings, the new model compared with production" width="49%">
+</p>
+<p align="center">
+  <img src="docs/bad-file-stopped.png" alt="Run 4: Agent Data stops the bad file" width="49%">
+  <img src="docs/rollback.png" alt="Run 5: the broken version is rolled back automatically" width="49%">
+</p>
 
 ## Agentic vs classic pipeline
 
@@ -373,10 +400,42 @@ python scripts/upload_dataset.py data/demo/adult_bad.csv     # the run stops at 
 
 ## Screenshots
 
+**Model served on Kubernetes**
+
 <p align="center">
-  <img src="docs/minio-buckets.png" alt="Object storage console with the three buckets" width="49%">
-  <img src="docs/mlflow-home.png" alt="MLflow with the adult-income experiment" width="49%">
+  <img src="docs/api-predict.png" alt="The model API answers a prediction request" width="49%">
+  <img src="docs/kubernetes-pods.png" alt="The deployment and its two pods on Kubernetes" width="49%">
 </p>
+
+**Storage and security**
+
+<p align="center">
+  <img src="docs/silo-users.png" alt="One storage account per agent, each with its own policy" width="49%">
+  <img src="docs/silo-raw-data-event.png" alt="The raw-data bucket sends an event for every uploaded CSV" width="49%">
+</p>
+<p align="center">
+  <img src="docs/silo-policy-agent-data.png" alt="Agent Data's policy: read raw-data and processed-data, write only processed-data" width="49%">
+  <img src="docs/silo-processed-data-hashes.png" alt="One folder per dataset version, named after its hash" width="49%">
+</p>
+
+**Tracking and model registry**
+
+<p align="center">
+  <img src="docs/mlflow-runs.png" alt="MLflow runs with their scores and registered versions" width="49%">
+  <img src="docs/mlflow-model-v3-production.png" alt="Version 3 carries the production alias" width="49%">
+</p>
+<p align="center">
+  <img src="docs/mlflow-run-details.png" alt="A training run with its parameters, scores and lineage tags" width="49%">
+  <img src="docs/notifications.png" alt="Every run event is notified and kept in the interface" width="49%">
+</p>
+
+## Limitations
+
+- **Comparison with production.** The candidate and the production model are compared on the test rows of the new file. If that file repeats people the production model was trained on, the comparison favours production. When we checked it with the full Adult file after the first batch, 4,801 of the 9,758 test rows had been used to train production, which then scored 0.8765 against 0.8704 for a model that is not actually worse. A fixed held-out test set kept apart for every comparison would remove this bias.
+- **Fairness.** In the data itself, 30.3% of men and 10.9% of women earn more than 50K, so no accurate model meets demographic parity below 0.1. Policy v2 blocks on equalized odds below 0.15 and keeps parity as a warning. These limits are the team's choices; reducing the bias during training (Fairlearn mitigation) is future work.
+- **Local setup.** Kubernetes runs on a single Docker Desktop node and GitHub Actions uses a self-hosted runner on the same PC.
+- **Training data.** Each run trains only on the uploaded file; past data is not accumulated.
+- **Rule-based agents.** The agents follow explicit rules. An LLM-based Agent Data that understands an unknown dataset and proposes its target and cleaning would make the pipeline more general.
 
 ## Roadmap
 
@@ -385,14 +444,15 @@ python scripts/upload_dataset.py data/demo/adult_bad.csv     # the run stops at 
 - [x] Agent contracts and shared state format
 - [x] Declarative quality gate policy
 - [x] Agent Data: validation, cleaning, versioning by hash
-- [ ] Agent Training: reproducible training, MLflow logging, model registry
-- [ ] Agent QA: non-regression, robustness, fairness, drift
+- [x] Agent Training: reproducible training, MLflow logging, model registry
+- [x] Agent QA: non-regression, robustness, fairness, drift
 - [x] Quality gate engine, with automated tests
 - [x] LangGraph orchestrator with failure handling, notifications and a pause for human approval
 - [x] Streamlit interface with human approval
 - [x] Agent Release: image build, progressive deployment on Kubernetes, rollback
 - [x] CI/CD trigger from the object storage event
 - [x] Classic (non-agentic) pipeline script and bad-data demo file
+- [x] End-to-end demo: deployment, retraining after drift, bad data stopped, automatic rollback
 - [ ] Agentic vs classic pipeline comparison
 
 ## Team
@@ -402,4 +462,4 @@ Built as Projet 4 "Concevoir le pipeline" of the Cloud & IA course (Pr. Mohammed
 | Member | Contribution |
 | --- | --- |
 | **Fatima Zahra Ait Lamine** ([@fzlmn](https://github.com/fzlmn)) | Platform and security model, orchestration, quality gate, web interface, Agent Release, CI/CD |
-| **Aya Anam** | Agents Data, Training and QA, agentic vs classic comparison |
+| **Aya Anam** ([@ayaaas](https://github.com/ayaaas)) | Agents Data, Training and QA, classic pipeline and agentic vs classic comparison |
