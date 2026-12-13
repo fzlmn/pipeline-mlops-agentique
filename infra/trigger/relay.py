@@ -20,6 +20,7 @@ AUTH_TOKEN = os.environ.get("TRIGGER_AUTH_TOKEN", "")      # → shared secret: 
 GITHUB_TOKEN = os.environ.get("GITHUB_DISPATCH_TOKEN", "")  # → lets this service start workflows on GitHub
 REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "fzlmn/pipeline-mlops-agentique")
 GITHUB_API = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+MAX_BODY = 1_000_000                                       # → a MinIO event is a few KB; never read more than 1 MB
 EVENT_TYPE = "dataset-uploaded"                    # → the name .github/workflows/pipeline.yml listens for
 
 
@@ -68,11 +69,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if self.path != "/minio-event":
             return self.answer(404, "unknown path")
+        try:
+            length = min(int(self.headers.get("Content-Length") or 0), MAX_BODY)
+        except ValueError:
+            return self.answer(400, "bad Content-Length")
+        body = self.rfile.read(length)
+        # → read the body BEFORE answering, even when the token is wrong: Windows resets a connection
+        #   that is closed with unread data, and the sender would get an error instead of the 401
         sent = self.headers.get("Authorization", "")
         if not AUTH_TOKEN or sent not in (f"Bearer {AUTH_TOKEN}", AUTH_TOKEN):
             return self.answer(401, "missing or wrong token")   # → only MinIO knows the token
         try:
-            event = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            event = json.loads(body or b"{}")
         except json.JSONDecodeError:
             return self.answer(400, "the body is not JSON")
         for bucket, key in uploads_in(event):
