@@ -236,14 +236,20 @@ def review(run: dict) -> None:
 
         tests, fairness = qa.get("tests") or {}, qa.get("fairness") or {}
         robustness, drift = qa.get("robustness") or {}, qa.get("drift") or {}
-        dpd, share = fairness.get("demographic_parity_difference"), drift.get("drift_share")
-        fair_limit, drift_limit = limits.get("fairness", 0.1), limits.get("drift", 0.1)
+        eod, dpd = fairness.get("equalized_odds_difference"), fairness.get("demographic_parity_difference")
+        share = drift.get("drift_share")
+        fair_limit, parity_limit = limits.get("fairness", 0.15), limits.get("demographic_parity", 0.1)
+        drift_limit = limits.get("drift", 0.1)
+        number = lambda v: isinstance(v, (int, float))   # → True for a real measured value
+        fairness_verdict = ("fail" if not number(eod) or eod >= fair_limit      # → blocks, like the gate
+                            else "warn" if not number(dpd) or dpd >= parity_limit   # → only a warning
+                            else "pass")
         st.markdown('<div class="checks">' + "".join([
             c.check_card("Tests", f"{tests.get('passed', '–')} passed · {tests.get('failed', '–')} failed",
                          "pass" if tests.get("failed") == 0 else "fail", "pytest suite on the candidate model"),
-            c.check_card("Fairness", f"{dpd if dpd is not None else '–'}",
-                         "pass" if isinstance(dpd, (int, float)) and dpd < fair_limit else "fail",
-                         f"parity gap across '{fairness.get('sensitive_column', '?')}', must stay < {fair_limit}"),
+            c.check_card("Fairness", f"{eod if eod is not None else '–'}", fairness_verdict,
+                         f"error gap across '{fairness.get('sensitive_column', '?')}', must stay < {fair_limit}; "
+                         f"parity gap {dpd if dpd is not None else '–'} (warning from {parity_limit})"),
             c.check_card("Robustness", "stable" if robustness.get("passed") else "unstable",
                          "pass" if robustness.get("passed") else "fail",
                          robustness.get("details", "accuracy under noisy inputs")),
@@ -272,7 +278,10 @@ def review(run: dict) -> None:
                    ("Policy", f"{gate.get('policy_file')} v{gate.get('policy_version')}"),
                    ("Started by", state.get("trigger", {}).get("triggered_by"))])
         if gate.get("warnings"):
-            st.warning("The quality gate passed with warnings: " + ", ".join(gate["warnings"]),
+            readable = {"demographic_parity": f"parity gap of {dpd} between groups (warning from {parity_limit})",
+                        "drift": f"data drift on {share} of the columns (warning from {drift_limit})"}
+            st.warning("The quality gate passed with warnings: "
+                       + "; ".join(readable.get(w, w) for w in gate["warnings"]),
                        icon=":material/warning:")
 
         with st.form(f"decision-{run_id}", border=False):

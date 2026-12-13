@@ -96,7 +96,7 @@ def test_quality_gate_rejection_skips_approval(db, monkeypatch):
 
     def unfair_qa(state):                          # → same QA, but the model is unfair
         output = real_run(state)
-        output["qa_report"]["fairness"]["demographic_parity_difference"] = 0.25
+        output["qa_report"]["fairness"]["equalized_odds_difference"] = 0.25
         return output
 
     monkeypatch.setattr(qa_agent, "run", unfair_qa)
