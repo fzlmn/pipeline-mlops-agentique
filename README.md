@@ -190,6 +190,37 @@ The policy is at version 2. Version 1 blocked on demographic parity below 0.1 an
 - **Reproducible training:** fixed random seed, pinned library versions, and all dataset-specific settings in one file, [`dataset.yaml`](dataset.yaml).
 - **Decision log:** every run keeps the ordered list of decisions taken by each agent, the gate result and the approval (who, when, comment).
 
+## When does a run stop? The conditions
+
+A run only reaches production if every condition below is met. Each one is checked by a different part of the pipeline, and a failed condition stops the run and notifies the team.
+
+| Step | Condition | If it is not met |
+| --- | --- | --- |
+| Agent Data | The file exists in `raw-data` and is a readable CSV | Run **fails** at Data |
+| Agent Data | Every column listed in `dataset.yaml` is present (extra columns are ignored) | Run **fails** at Data: `columns missing from the raw file` |
+| Agent Data | At least one row is left after cleaning | Run **fails** at Data |
+| Agent Data | The clean data passes every Great Expectations check (exact columns, no missing value, `age` 17–100, `hours_per_week` 1–99, target only 0 or 1) | Run **fails** at Data |
+| Agent Training | The target has both classes, and the saved dataset matches its SHA-256 hash | Run **fails** at Training |
+| Quality gate | No test of the QA suite fails | Run **rejected** |
+| Quality gate | Accuracy is at least the production model's (skipped on the first run, when there is no production model) | Run **rejected** |
+| Quality gate | Demographic parity difference across `sex` is below 0.1 | Run **rejected** |
+| Quality gate | The robustness test passes | Run **rejected** |
+| Quality gate | Fewer than 10% of the columns drifted | **Warning** shown to the approver, the run continues |
+| Human approval | Someone approves in the interface | Run **rejected** if refused, nothing is deployed |
+| Agent Release | The rollout completes and the API's `/health` reports the new version and `/predict` answers 0 or 1 | **Automatic rollback** to the previous version |
+
+Some data problems are repaired instead of stopping the run. Agent Data records each repair in the decision log:
+
+| Problem in the raw file | What Agent Data does |
+| --- | --- |
+| Exact duplicate rows | Removes them |
+| Missing text value (`?`) | Replaces it with `Unknown` and keeps the row |
+| Missing or non-numeric value in a number column, or a missing target | Drops the row, because a made-up number would distort the model |
+| Impossible value (age outside 17–100, hours outside 1–99, education level outside 1–16, negative capital gain or loss) | Drops the row |
+| Extra column | Ignores it |
+
+This is why the demo's bad file has to **remove a column**: text written in a number column only costs a few rows and does not stop the run.
+
 ## Agentic vs classic pipeline
 
 The same steps also run as a classic, non-agentic script on the same data. The two versions are compared on:
@@ -200,6 +231,58 @@ The same steps also run as a classic, non-agentic script on the same data. The t
 - **Human effort:** the manual work each version needs.
 
 The results will be published here and in the project report.
+
+### The classic pipeline: `scripts/classic_pipeline.py`
+
+One script runs **read → clean → train → deploy** in a row, with the same cleaning and model code as the agents (`agents.data_agent.clean` and `agents.training_agent`), so only the architecture differs. What it deliberately does not have:
+
+| Agentic pipeline | Classic script |
+| --- | --- |
+| Four agents, each with its own account and limited rights | One script, one admin identity (your own `kubectl` login) |
+| Great Expectations validation, QA, fairness, drift and robustness checks | Only the cleaning step's own checks |
+| Declarative quality gate | None: a trained model is always deployed |
+| Human approval before release | None |
+| Decision log, MLflow tracking and model registry | Nothing is recorded, the model is only saved in a temporary folder |
+| Smoke test and automatic rollback | None: a broken version stays deployed |
+| Failure: stop, notification, red step in the interface | Failure: Python traceback in the terminal |
+
+**How to run it** (from the repository folder, virtual environment active):
+
+```powershell
+python scripts/download_adult.py                                  # creates data/adult.csv
+
+# Train only (no Docker or Kubernetes needed)
+python scripts/classic_pipeline.py data/adult.csv --skip-deploy
+
+# Full classic pipeline: train, build the image, push it, deploy
+python scripts/classic_pipeline.py data/adult.csv
+```
+
+Example output of the training part on the full Adult file:
+
+```text
+cleaned: 48842 rows in, 48790 rows out
+trained gradient_boosting: {'accuracy': 0.8704, 'f1': 0.7072, 'roc_auc': 0.9261}
+
+Timings (seconds): read 0.1, clean 0.2, train 12.7, total 13.0
+```
+
+**Conditions to run it:** the CSV exists and has every column of `dataset.yaml`. Without `--skip-deploy` you also need Docker Desktop with Kubernetes on, the local registry started with `docker compose up -d`, and the cluster prepared once with `python scripts/setup_kubernetes.py`. If a condition is missing, the script crashes with a traceback and does nothing else.
+
+### The bad file: `scripts/make_bad_dataset.py`
+
+Builds `data/demo/adult_bad.csv` from `data/adult.csv` (5,000 random rows, fixed seed) with two defects:
+
+1. **The column `education_num` is removed.** This is what stops the agentic run: Agent Data raises `columns missing from the raw file: ['education_num']`, the Data step turns red in the interface and the team is notified.
+2. **The text `unknown` is written in 50 cells of `age`.** Agent Data treats them as missing numbers and drops those rows, so this defect alone would not stop the run. It shows a second kind of dirty data.
+
+```powershell
+python scripts/make_bad_dataset.py                                # writes data/demo/adult_bad.csv
+python scripts/upload_dataset.py data/demo/adult_bad.csv          # agentic run: stops at Data
+python scripts/classic_pipeline.py data/demo/adult_bad.csv --skip-deploy   # classic: traceback
+```
+
+The `data/` folder is not pushed to Git, so each team member regenerates the file with the script.
 
 ## Use case
 
@@ -234,7 +317,8 @@ pipeline-mlops-agentique/
 │   ├── minio/              # buckets, versioning, per-agent accounts and policies
 │   └── mlflow/             # MLflow image, authentication, per-agent accounts
 ├── .github/workflows/      # CI/CD trigger
-├── scripts/                # setup checks, dataset download and upload, demos
+├── scripts/                # setup checks, dataset download and upload, demo files,
+│                           #   classic_pipeline.py (non-agentic baseline), make_bad_dataset.py
 ├── docs/                   # screenshots and report material
 ├── dataset.yaml            # everything specific to the dataset
 ├── docker-compose.yml      # local platform: object storage + MLflow
@@ -275,6 +359,11 @@ python -m pytest
 python -m orchestrator start --key adult.csv
 python -m orchestrator list
 python -m orchestrator approve <run_id> --by "Your Name"
+
+# 9. Compare with the classic pipeline, and try the bad file (see "Agentic vs classic pipeline")
+python scripts/classic_pipeline.py data/adult.csv --skip-deploy
+python scripts/make_bad_dataset.py
+python scripts/upload_dataset.py data/demo/adult_bad.csv     # the run stops at Agent Data
 ```
 
 | Service | URL | Login |
@@ -303,6 +392,7 @@ python -m orchestrator approve <run_id> --by "Your Name"
 - [x] Streamlit interface with human approval
 - [x] Agent Release: image build, progressive deployment on Kubernetes, rollback
 - [x] CI/CD trigger from the object storage event
+- [x] Classic (non-agentic) pipeline script and bad-data demo file
 - [ ] Agentic vs classic pipeline comparison
 
 ## Team
