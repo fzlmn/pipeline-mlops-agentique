@@ -1,3 +1,4 @@
+
 <div align="center">
 
 # Agentic MLOps Pipeline
@@ -318,8 +319,8 @@ python scripts/classic_pipeline.py data/demo/adult_bad.csv --skip-deploy
 
 | File | Agentic pipeline | Classic pipeline |
 | --- | --- | --- |
-| `adult_batch1.csv` (30,000 rows) | **3 min 11 s** before the approval (Data 16 s, Training 2 min 14 s, QA 41 s, gate 0 s) | **9.0 s** (read 0.1 s, clean 0.1 s, train 8.8 s). 29,980 rows kept |
-| `adult_drift.csv` (48,842 rows) | **3 min 39 s** before the approval (Data 20 s, Training 2 min 11 s, QA 1 min 08 s) | **12.6 s** (read 0.1 s, clean 0.2 s, train 12.2 s). 48,790 rows kept |
+| `adult_batch1.csv` (30,000 rows) | **3 min 11 s** before the approval (Data 16 s, Training 2 min 14 s, QA 41 s, gate 0 s) | **9.9 s** (read 0.1 s, clean 0.1 s, train 9.7 s). 29,980 rows kept |
+| `adult_drift.csv` (48,842 rows) | **3 min 39 s** before the approval (Data 20 s, Training 2 min 11 s, QA 1 min 08 s) | **13.0 s** (read 0.1 s, clean 0.2 s, train 12.7 s). 48,790 rows kept |
 | `adult_bad.csv` (column removed) | Stopped at Agent Data in **4 s**, team notified, production untouched | Immediate crash with a Python traceback: `AgentError: columns missing from the raw file: ['education_num']` |
 
 | Model obtained | `adult_batch1.csv` | `adult_drift.csv` |
@@ -339,7 +340,7 @@ python scripts/classic_pipeline.py data/demo/adult_bad.csv --skip-deploy
 
 | Criterion | Agentic pipeline | Classic pipeline |
 | --- | --- | --- |
-| **Run duration** | 3 min 11 s to 3 min 39 s before the approval | 9.0 s to 12.6 s |
+| **Run duration** | 3 min 11 s to 3 min 39 s before the approval | 9.9 s to 13.0 s |
 | **Model quality** | Identical (same metrics, same cleaning and training code) | Identical |
 | **Trigger** | Automatic: uploading the file to `raw-data` starts the run through GitHub Actions | Manual: the command must be run by hand for each file |
 | **Defective file** | Stopped at Agent Data in 4 s, red step in the interface, notification, run kept in the history | Python traceback in the terminal, no notification, nothing kept |
@@ -352,7 +353,7 @@ python scripts/classic_pipeline.py data/demo/adult_bad.csv --skip-deploy
 
 #### Interpretation
 
-**1. The classic pipeline is about 17 to 21 times faster, but it does much less.** It reads, cleans and trains (9.0 s and 12.6 s). The agentic pipeline takes 3 min 11 s and 3 min 39 s before the approval, because it adds Great Expectations validation, storing the dataset under its hash, MLflow tracking and registration, and the whole QA step (tests, comparison with production, fairness, robustness, drift). These minutes are not wasted: they buy the checks that make the model trustworthy. For a retraining that only happens from time to time, three automatic minutes before a human approval are negligible.
+**1. The classic pipeline is about 17 to 19 times faster, but it does much less.** It reads, cleans and trains (9.9 s and 13.0 s). The agentic pipeline takes 3 min 11 s and 3 min 39 s before the approval, because it adds Great Expectations validation, storing the dataset under its hash, MLflow tracking and registration, and the whole QA step (tests, comparison with production, fairness, robustness, drift). These minutes are not wasted: they buy the checks that make the model trustworthy. For a retraining that only happens from time to time, three automatic minutes before a human approval are negligible.
 
 **2. Model quality is the same.** Both pipelines produce exactly the same metrics on the same data, because they reuse the same cleaning and training code. The agentic architecture does not improve the model itself. What it brings is **control**: knowing whether the model can go to production, and being able to prove it.
 
@@ -424,10 +425,10 @@ From then on, `python scripts/upload_dataset.py <file>` is enough: do not also s
 
 | Service | URL | Login |
 | --- | --- | --- |
-| Web interface | http://localhost:8501 | None |
-| Object storage console | http://localhost:9001 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` |
-| MLflow | http://localhost:5000 | `MLFLOW_ADMIN_USER` / `MLFLOW_ADMIN_PASSWORD` |
-| Model API (after the first release) | http://localhost:30080/docs | None |
+| Web interface | [http://localhost:8501](http://localhost:8501) | None |
+| Object storage console | [http://localhost:9001](http://localhost:9001) | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` |
+| MLflow | [http://localhost:5000](http://localhost:5000) | `MLFLOW_ADMIN_USER` / `MLFLOW_ADMIN_PASSWORD` |
+| Model API (after the first release) | [http://localhost:30080/docs](http://localhost:30080/docs) | None |
 
 ## Running the demos
 
